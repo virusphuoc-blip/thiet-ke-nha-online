@@ -446,6 +446,105 @@ export function drawFurniture2D(
       break;
     }
 
+    case 'car-sedan':
+    case 'car-suv':
+    case 'car-pickup':
+    case 'car-mpv': {
+      // Realistic architectural 2D car top-down symbol with hood, windshield, cabin & wheels
+      roundedRect(ctx, -hw, -hd, w, d, Math.min(w * 0.28, 12));
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.stroke();
+      // Cabin roof + front/rear windshields
+      roundedRect(ctx, -hw * 0.78, -hd * 0.45, w * 0.78, d * 0.56, 5);
+      ctx.fillStyle = '#334155';
+      ctx.fill();
+      ctx.stroke();
+      // Headlight markers at front (+hd)
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-hw * 0.72, hd - 4, w * 0.22, 3);
+      ctx.fillRect(hw * 0.5, hd - 4, w * 0.22, 3);
+      break;
+    }
+
+    case 'stairs-straight':
+    case 'stairs-l':
+    case 'stairs-spiral': {
+      roundedRect(ctx, -hw, -hd, w, d, 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.stroke();
+      const steps = 10;
+      ctx.beginPath();
+      for (let i = 1; i < steps; i++) {
+        const y = -hd + (i * d) / steps;
+        ctx.moveTo(-hw, y);
+        ctx.lineTo(hw, y);
+      }
+      ctx.stroke();
+      // Direction arrow (UP)
+      ctx.beginPath();
+      ctx.moveTo(0, hd * 0.7);
+      ctx.lineTo(0, -hd * 0.65);
+      ctx.lineTo(-hw * 0.25, -hd * 0.35);
+      ctx.moveTo(0, -hd * 0.65);
+      ctx.lineTo(hw * 0.25, -hd * 0.35);
+      ctx.stroke();
+      break;
+    }
+
+    case 'koi-pond': {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hw, hd, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#64748b';
+      ctx.stroke();
+      break;
+    }
+
+    case 'ceiling-fan': {
+      ctx.shadowColor = 'transparent';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.min(hw, hd) * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.stroke();
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 2) / 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * hw * 0.9, Math.sin(a) * hd * 0.9);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'plant-monstera':
+    case 'plant-calathea':
+    case 'plant-fern':
+    case 'palm-tree': {
+      const r = Math.min(hw, hd);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = `${primary}bb`;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85);
+        ctx.stroke();
+      }
+      break;
+    }
+
     default: {
       // Cabinets, wardrobes, coffee table, fridge, washer, island, etc.
       roundedRect(ctx, -hw, -hd, w, d, 3);

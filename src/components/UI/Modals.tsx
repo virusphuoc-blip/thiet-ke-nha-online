@@ -5,21 +5,37 @@ import {
   Calculator,
   Check,
   Cloud,
+  Compass,
   Copy,
   Edit3,
+  FileSpreadsheet,
+  FileText,
   FolderOpen,
   HardDrive,
+  History,
   Home,
   Keyboard,
   LayoutGrid,
   LogIn,
   PlusCircle,
+  RotateCcw,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { COST_TIERS, HOUSE_STYLES, ORIENTATIONS } from '../../constants/app';
+import {
+  ASSET_CREDITS_TEXT,
+  COST_TIERS,
+  HOUSE_STYLES,
+  ORIENTATIONS,
+} from '../../constants/app';
 import { HOUSE_TEMPLATES } from '../../data/templates';
+import {
+  exportCostToExcelCsv,
+  openPrintableDossier,
+} from '../../utils/dossierExport';
+import { getFengShuiReport } from '../../utils/fengShui';
+import { analyzeMissingItems } from '../../utils/projectAdvisor';
 
 const TEMPLATE_CATEGORIES = [
   { id: 'all', label: 'Tất cả' },
@@ -161,11 +177,32 @@ export const Modals: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [versionLabel, setVersionLabel] = useState('');
+
+  const addFurniture = useFloorPlanStore((s) => s.addFurniture);
+  const updateSpecs = useFloorPlanStore((s) => s.updateSpecs);
+  const saveProjectVersion = useFloorPlanStore((s) => s.saveProjectVersion);
+  const restoreProjectVersion = useFloorPlanStore((s) => s.restoreProjectVersion);
+  const deleteProjectVersion = useFloorPlanStore((s) => s.deleteProjectVersion);
+  const showToast = useFloorPlanStore((s) => s.showToast);
 
   const costSummary = useMemo(
-    () => estimateConstructionCost(project.specs, project.costSettings, project.furniture),
-    [project.specs, project.costSettings, project.furniture],
+    () =>
+      estimateConstructionCost(
+        project.specs,
+        project.costSettings,
+        project.furniture,
+        project.rooms,
+      ),
+    [project.specs, project.costSettings, project.furniture, project.rooms],
   );
+
+  const fengShui = useMemo(
+    () => getFengShuiReport(project.specs.orientation),
+    [project.specs.orientation],
+  );
+
+  const advisorItems = useMemo(() => analyzeMissingItems(project), [project]);
 
   const filteredTemplates = useMemo(() => {
     if (tplCat === 'all') return HOUSE_TEMPLATES;
@@ -725,7 +762,7 @@ export const Modals: React.FC = () => {
                             : 'bg-white text-slate-700 hover:bg-slate-100'
                         }`}
                       >
-                        {COST_TIERS[t].label}
+                        {COST_TIERS.find((item) => item.id === t)?.name ?? t}
                       </button>
                     ))}
                   </div>
@@ -766,6 +803,27 @@ export const Modals: React.FC = () => {
                 </label>
               </div>
 
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportCostToExcelCsv(project);
+                    showToast('Đã xuất bảng dự toán Excel (.csv)', 'success');
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Xuất Excel (.csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPrintableDossier(project, null, null, 'cost-only')}
+                  className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                >
+                  <FileText className="h-4 w-4" />
+                  In / Xuất dự toán PDF
+                </button>
+              </div>
               {/* Total Banner */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 p-4 text-white">
                 <div>
@@ -1003,6 +1061,306 @@ export const Modals: React.FC = () => {
                   </kbd>
                 </div>
               ))}
+            </div>
+            <div className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">
+              <strong className="text-slate-700">Nguồn tài sản 3D/PBR/HDRI:</strong> {ASSET_CREDITS_TEXT}
+            </div>
+          </>
+        )}
+
+        {/* ================= MODAL 7: FENG SHUI COMPASS & ADVICE ================= */}
+        {activeModal === 'fengshui' && (
+          <>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                  <Compass className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    La bàn & Tư vấn Phong thủy nhà ở
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Gợi ý hướng cửa chính, bếp, bàn thờ và màu sắc theo hướng nhà
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid flex-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-5">
+                <svg viewBox="0 0 200 200" className="h-48 w-48">
+                  <circle cx="100" cy="100" r="90" fill="#ffffff" stroke="#d97706" strokeWidth="3" />
+                  <circle cx="100" cy="100" r="74" fill="none" stroke="#fde68a" strokeWidth="1.5" strokeDasharray="4 4" />
+                  <text x="100" y="24" textAnchor="middle" fontSize="13" fontWeight="700" fill="#b45309">BẮC (0°)</text>
+                  <text x="100" y="186" textAnchor="middle" fontSize="13" fontWeight="700" fill="#b45309">NAM (180°)</text>
+                  <text x="176" y="104" textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">ĐÔNG</text>
+                  <text x="24" y="104" textAnchor="middle" fontSize="12" fontWeight="700" fill="#475569">TÂY</text>
+                  <g transform={`rotate(${fengShui.angleDeg} 100 100)`}>
+                    <polygon points="100,32 108,100 100,92 92,100" fill="#dc2626" />
+                    <polygon points="100,168 108,100 100,108 92,100" fill="#334155" />
+                    <circle cx="100" cy="100" r="7" fill="#f59e0b" stroke="#ffffff" strokeWidth="2" />
+                  </g>
+                </svg>
+                <div className="mt-3 text-center">
+                  <div className="text-sm font-bold text-slate-900">
+                    Hướng nhà: {fengShui.orientation} ({fengShui.angleDeg}°)
+                  </div>
+                  <div className="text-xs font-semibold text-amber-700">
+                    {fengShui.group} • {fengShui.element}
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                  {ORIENTATIONS.map((ori) => (
+                    <button
+                      key={ori}
+                      type="button"
+                      onClick={() => updateSpecs({ orientation: ori as Orientation })}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                        project.specs.orientation === ori
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-white text-slate-700 hover:bg-amber-100'
+                      }`}
+                    >
+                      {ori}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="font-bold text-slate-800">Khí hậu & Nắng gió</div>
+                  <p className="mt-1 text-slate-600">{fengShui.climateNote}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="font-bold text-indigo-700">Cửa chính</div>
+                  <p className="mt-1 text-slate-600">{fengShui.mainDoorAdvice}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="font-bold text-rose-700">Vị trí Bếp nấu</div>
+                  <p className="mt-1 text-slate-600">{fengShui.kitchenAdvice}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="font-bold text-amber-700">Phòng thờ / Bàn thờ</div>
+                  <p className="mt-1 text-slate-600">{fengShui.altarAdvice}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="font-bold text-emerald-700">Màu sắc hài hòa gợi ý</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {fengShui.luckyColors.map((c) => (
+                      <span
+                        key={c}
+                        className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ================= MODAL 8: SMART MISSING-ITEMS ASSISTANT ================= */}
+        {activeModal === 'advisor' && (
+          <>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Trợ lý kiểm tra & gợi ý chi tiết còn thiếu
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Bấm trực tiếp vào từng mục để bổ sung nhanh vào căn nhà 3D
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
+              {advisorItems.length === 0 ? (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+                  <div className="text-base font-bold text-emerald-800">
+                    Thiết kế của bạn đã rất đầy đủ!
+                  </div>
+                  <p className="mt-1 text-xs text-emerald-700">
+                    Nhà đã có đủ giường, sofa, TV, bếp, phòng tắm, máy lạnh, đèn, cây xanh và xe ô tô.
+                  </p>
+                </div>
+              ) : (
+                advisorItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            item.severity === 'important'
+                              ? 'bg-rose-100 text-rose-700'
+                              : item.severity === 'recommended'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-sky-100 text-sky-700'
+                          }`}
+                        >
+                          {item.severity === 'important'
+                            ? 'Quan trọng'
+                            : item.severity === 'recommended'
+                              ? 'Nên có'
+                              : 'Gợi ý'}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">{item.title}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">{item.detail}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (item.quickAction.kind === 'add-furniture') {
+                          addFurniture(
+                            item.quickAction.furnitureType,
+                            item.quickAction.x,
+                            item.quickAction.y,
+                          );
+                          showToast(`Đã bổ sung: ${item.actionLabel}`, 'success');
+                        } else if (item.quickAction.kind === 'enable-spec') {
+                          updateSpecs({ [item.quickAction.key]: true });
+                          showToast(`Đã bật: ${item.actionLabel}`, 'success');
+                        } else {
+                          setActiveModal(item.quickAction.modal);
+                        }
+                      }}
+                      className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-violet-700"
+                    >
+                      + {item.actionLabel}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ================= MODAL 9: PROJECT VERSIONS COMPARISON ================= */}
+        {activeModal === 'versions' && (
+          <>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                  <History className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Lưu & So sánh các phiên bản dự án
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Lưu nhiều phương án (ví dụ: Mái Thái vs Mái Nhật, Có hồ bơi vs Tiết kiệm) để so sánh chi phí
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModal(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={versionLabel}
+                  onChange={(e) => setVersionLabel(e.target.value)}
+                  placeholder="Tên phương án (vd: Phương án 1 - Mái Nhật có hồ bơi)"
+                  className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium focus:border-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveProjectVersion(versionLabel);
+                    setVersionLabel('');
+                  }}
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                >
+                  Lưu phiên bản hiện tại
+                </button>
+              </div>
+
+              {(project.versions ?? []).length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                  Chưa có phiên bản nào được lưu. Bấm <strong>Lưu phiên bản hiện tại</strong> để tạo mốc so sánh!
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2.5">Phiên bản</th>
+                        <th className="px-3 py-2.5">Tầng / Sàn</th>
+                        <th className="px-3 py-2.5">Nội thất</th>
+                        <th className="px-3 py-2.5 text-right">Dự toán</th>
+                        <th className="px-3 py-2.5 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(project.versions ?? []).map((v) => (
+                        <tr key={v.id} className="hover:bg-slate-50">
+                          <td className="px-3 py-2.5">
+                            <div className="font-bold text-slate-900">{v.label}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {new Date(v.createdAt).toLocaleString('vi-VN')}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-700">
+                            {v.floors} tầng • {v.totalFloorArea} m²
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600">{v.furnitureCount} món</td>
+                          <td className="px-3 py-2.5 text-right font-bold text-emerald-700">
+                            {formatVnd(v.totalCost)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <div className="flex justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => restoreProjectVersion(v.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Mở lại
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteProjectVersion(v.id)}
+                                className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </>
         )}

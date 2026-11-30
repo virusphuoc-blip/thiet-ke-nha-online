@@ -2,9 +2,13 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Calculator,
   Cloud,
+  Compass,
   Download,
+  FileSpreadsheet,
+  FileText,
   FolderOpen,
   HelpCircle,
+  History,
   Home,
   Image,
   LayoutGrid,
@@ -13,6 +17,8 @@ import {
   PlusCircle,
   Redo2,
   Save,
+  Share2,
+  Sparkles,
   Undo2,
   Upload,
   User,
@@ -21,7 +27,17 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
 import type { ViewMode } from '../../types/floorplan';
 import { estimateConstructionCost, formatVnd } from '../../utils/costEstimator';
-import { triggerExport2D, triggerExport3D } from '../../utils/exportRegistry';
+import {
+  buildShareLink,
+  exportCostToExcelCsv,
+  openPrintableDossier,
+} from '../../utils/dossierExport';
+import {
+  captureCurrentThumbnail,
+  triggerExport2D,
+  triggerExport3D,
+} from '../../utils/exportRegistry';
+import { analyzeMissingItems } from '../../utils/projectAdvisor';
 import { exportProjectJson, isValidProjectData } from '../../utils/storage';
 
 export const TopBar: React.FC = () => {
@@ -47,9 +63,17 @@ export const TopBar: React.FC = () => {
   const showToast = useFloorPlanStore((s) => s.showToast);
 
   const costSummary = useMemo(
-    () => estimateConstructionCost(project.specs, project.costSettings, project.furniture),
-    [project.specs, project.costSettings, project.furniture],
+    () =>
+      estimateConstructionCost(
+        project.specs,
+        project.costSettings,
+        project.furniture,
+        project.rooms,
+      ),
+    [project.specs, project.costSettings, project.furniture, project.rooms],
   );
+
+  const missingCount = useMemo(() => analyzeMissingItems(project).length, [project]);
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -130,15 +154,42 @@ export const TopBar: React.FC = () => {
           <span className="hidden sm:inline">Dự án mới</span>
         </button>
 
-        {/* Templates (22+) */}
+        {/* Templates (32+) */}
         <button
           type="button"
           onClick={() => setActiveModal('templates')}
           className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          title="Kho 22+ mẫu nhà đẹp"
+          title="Kho 32+ mẫu nhà đẹp 2026"
         >
           <LayoutGrid className="h-3.5 w-3.5 text-indigo-600" />
           <span className="hidden lg:inline">Mẫu nhà</span>
+        </button>
+
+        {/* Feng Shui Compass */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('fengshui')}
+          className="hidden items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 md:flex"
+          title="La bàn & Gợi ý Phong thủy theo hướng nhà"
+        >
+          <Compass className="h-3.5 w-3.5 text-amber-600" />
+          <span className="hidden xl:inline">Phong thủy</span>
+        </button>
+
+        {/* Smart Missing-Items Assistant */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('advisor')}
+          className="relative flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+          title="Trợ lý kiểm tra & gợi ý chi tiết còn thiếu"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+          <span className="hidden lg:inline">Trợ lý</span>
+          {missingCount > 0 && (
+            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white">
+              {missingCount}
+            </span>
+          )}
         </button>
 
         {/* Cost Estimator pill */}
@@ -212,7 +263,60 @@ export const TopBar: React.FC = () => {
           {exportMenuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setExportMenuOpen(false)} />
-              <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="absolute right-0 z-50 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const preview3d = captureCurrentThumbnail();
+                    openPrintableDossier(project, preview3d, null, 'full');
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-left text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <FileText className="h-4 w-4 text-indigo-600" />
+                  Xuất Hồ sơ thiết kế đầy đủ (PDF)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    exportCostToExcelCsv(project);
+                    showToast('Đã tải xuống bảng dự toán Excel (.csv)', 'success');
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                  Xuất Dự toán ra Excel (.csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const link = buildShareLink(project);
+                    if (navigator.clipboard) {
+                      void navigator.clipboard.writeText(link);
+                      showToast('Đã sao chép liên kết chia sẻ thiết kế!', 'success');
+                    } else {
+                      window.prompt('Sao chép liên kết chia sẻ:', link);
+                    }
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Share2 className="h-4 w-4 text-sky-600" />
+                  Sao chép link chia sẻ thiết kế
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    setActiveModal('versions');
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <History className="h-4 w-4 text-amber-600" />
+                  So sánh các phiên bản dự án
+                </button>
+                <div className="my-1 h-px bg-slate-100" />
                 <button
                   type="button"
                   onClick={() => {

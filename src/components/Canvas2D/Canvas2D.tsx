@@ -595,8 +595,66 @@ export const Canvas2D: React.FC = () => {
       });
       ctx.closePath();
 
-      ctx.fillStyle = mat ? `${mat.previewColor}55` : '#e2e8f055';
+      ctx.fillStyle = mat ? `${mat.previewColor}66` : '#e2e8f055';
       ctx.fill();
+
+      // Architectural 2D floor material pattern clipped inside room polygon
+      if (mat && scale >= 16) {
+        ctx.save();
+        ctx.clip();
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of room.points) {
+          minX = Math.min(minX, p.x * scale);
+          maxX = Math.max(maxX, p.x * scale);
+          minY = Math.min(minY, p.y * scale);
+          maxY = Math.max(maxY, p.y * scale);
+        }
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.18)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        if (mat.group === 'wood') {
+          const step = Math.max(7, scale * 0.22);
+          if (room.floorLayPattern === 'herringbone' || mat.id === 'wood-herringbone') {
+            for (let x = minX - (maxY - minY); x < maxX + (maxY - minY); x += step * 1.4) {
+              ctx.moveTo(x, minY);
+              ctx.lineTo(x + (maxY - minY), maxY);
+            }
+          } else {
+            for (let y = minY; y <= maxY; y += step) {
+              ctx.moveTo(minX, y);
+              ctx.lineTo(maxX, y);
+            }
+          }
+        } else if (mat.group === 'tile' || mat.id === 'stone-paver' || mat.id === 'outdoor-tile') {
+          const tileM = room.floorTileSize === '80x80' ? 0.8 : room.floorTileSize === '30x60' ? 0.45 : 0.6;
+          const step = Math.max(10, scale * tileM);
+          for (let x = minX; x <= maxX; x += step) {
+            ctx.moveTo(x, minY);
+            ctx.lineTo(x, maxY);
+          }
+          for (let y = minY; y <= maxY; y += step) {
+            ctx.moveTo(minX, y);
+            ctx.lineTo(maxX, y);
+          }
+        } else if (mat.id === 'grass') {
+          const step = Math.max(12, scale * 0.45);
+          for (let x = minX + 4; x < maxX; x += step) {
+            for (let y = minY + 4; y < maxY; y += step) {
+              ctx.moveTo(x - 2, y + 2);
+              ctx.lineTo(x, y - 3);
+              ctx.lineTo(x + 2, y + 2);
+            }
+          }
+        } else {
+          const step = Math.max(16, scale * 0.6);
+          for (let x = minX; x <= maxX; x += step) {
+            ctx.moveTo(x, minY);
+            ctx.lineTo(x, maxY);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (isSelected) {
         ctx.strokeStyle = '#4f46e5';
@@ -669,9 +727,25 @@ export const Canvas2D: React.FC = () => {
       ctx.fillStyle = isSelected ? '#4f46e5' : '#1e293b';
       ctx.fillRect(-thickPx / 2, -thickPx / 2, len * scale + thickPx, thickPx);
 
-      // Inner crisp wall core
-      ctx.fillStyle = isSelected ? '#818cf8' : '#334155';
+      // Inner crisp wall core + architectural 45-degree diagonal wall hatch
+      ctx.fillStyle = isSelected ? '#818cf8' : '#e2e8f0';
       ctx.fillRect(0, -thickPx / 2 + 1.5, len * scale, Math.max(1, thickPx - 3));
+      if (thickPx >= 5) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, -thickPx / 2 + 1.5, len * scale, Math.max(1, thickPx - 3));
+        ctx.clip();
+        ctx.strokeStyle = isSelected ? '#4338ca' : '#475569';
+        ctx.lineWidth = 0.85;
+        const hatchStep = Math.max(4, thickPx * 0.65);
+        ctx.beginPath();
+        for (let hx = -thickPx; hx < len * scale + thickPx; hx += hatchStep) {
+          ctx.moveTo(hx, -thickPx / 2);
+          ctx.lineTo(hx + thickPx, thickPx / 2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Dimension label along wall
       if (showDimensions && len >= 0.5) {

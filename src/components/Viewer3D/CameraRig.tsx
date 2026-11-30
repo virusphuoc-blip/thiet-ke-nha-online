@@ -12,6 +12,7 @@ interface CameraRigProps {
   preset: CameraPreset;
   trigger: number;
   walkMode: boolean;
+  flyThrough?: boolean;
   walkInputRef: React.MutableRefObject<{
     forward: number;
     right: number;
@@ -26,6 +27,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   preset,
   trigger,
   walkMode,
+  flyThrough = false,
   walkInputRef,
 }) => {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
@@ -36,31 +38,32 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   const pitchRef = useRef(-0.08);
   const draggingLookRef = useRef(false);
   const lastMouseRef = useRef({ x: 0, y: 0 });
+  const flyAngleRef = useRef(-0.65);
 
   // Apply camera preset
   useEffect(() => {
-    if (walkMode) return;
-    const dist = Math.max(10, span * 1.48);
-    const target = new THREE.Vector3(centerX, 2.1, centerY + 0.8);
+    if (walkMode || flyThrough) return;
+    const dist = Math.max(10.5, span * 1.45);
+    const target = new THREE.Vector3(centerX, 2.2, centerY + 0.8);
     let pos: THREE.Vector3;
 
     switch (preset) {
       case 'overview':
-        pos = new THREE.Vector3(centerX - dist * 0.7, dist * 0.48, centerY + dist * 1.08);
+        pos = new THREE.Vector3(centerX - dist * 0.68, dist * 0.44, centerY + dist * 1.08);
         break;
       case 'isometric':
-        pos = new THREE.Vector3(centerX + dist * 0.95, dist * 0.78, centerY + dist * 0.95);
+        pos = new THREE.Vector3(centerX + dist * 0.92, dist * 0.72, centerY + dist * 0.92);
         break;
       case 'top':
-        pos = new THREE.Vector3(centerX, dist * 1.5, centerY + 0.01);
+        pos = new THREE.Vector3(centerX, dist * 1.45, centerY + 0.01);
         target.set(centerX, 0.4, centerY);
         break;
       case 'front':
-        pos = new THREE.Vector3(centerX, dist * 0.28, centerY + dist * 1.28);
+        pos = new THREE.Vector3(centerX, dist * 0.24, centerY + dist * 1.24);
         break;
       case 'interior':
-        pos = new THREE.Vector3(centerX - span * 0.22, 1.75, centerY + span * 0.26);
-        target.set(centerX + span * 0.14, 1.15, centerY - span * 0.14);
+        pos = new THREE.Vector3(centerX - span * 0.24, 1.68, centerY + span * 0.26);
+        target.set(centerX + span * 0.16, 1.1, centerY - span * 0.16);
         break;
     }
 
@@ -70,7 +73,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       controlsRef.current.target.copy(target);
       controlsRef.current.update();
     }
-  }, [preset, trigger, walkMode, centerX, centerY, span, camera]);
+  }, [preset, trigger, walkMode, flyThrough, centerX, centerY, span, camera]);
 
   // Initialize walk mode eye-level camera
   useEffect(() => {
@@ -119,45 +122,65 @@ export const CameraRig: React.FC<CameraRigProps> = ({
     window.addEventListener('pointerup', onPointerUp);
 
     return () => {
-      activeKeys.clear();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      activeKeys.clear();
     };
-  }, [walkMode, gl.domElement]);
+  }, [walkMode, gl]);
 
   useFrame((_, delta) => {
-    if (!walkMode) return;
-    const dt = Math.min(delta, 0.08);
-    const speed = 3.2;
+    // Cinematic 360° Fly-Through Orbit
+    if (flyThrough && !walkMode) {
+      flyAngleRef.current += delta * 0.42;
+      const r = Math.max(12, span * 1.48);
+      const y = r * 0.36 + Math.sin(flyAngleRef.current * 0.5) * 1.4;
+      camera.position.set(
+        centerX + Math.sin(flyAngleRef.current) * r,
+        y,
+        centerY + Math.cos(flyAngleRef.current) * r,
+      );
+      camera.lookAt(centerX, 2.2, centerY + 0.5);
+      return;
+    }
 
+    if (!walkMode) return;
     const keys = keysRef.current;
-    let forward = walkInputRef.current.forward;
-    let right = walkInputRef.current.right;
+    const input = walkInputRef.current;
+
+    const speed = 3.2 * delta;
+    const turnSpeed = 1.6 * delta;
+
+    let forward = input.forward;
+    let right = input.right;
     if (keys.has('KeyW') || keys.has('ArrowUp')) forward += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) forward -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) right += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) right -= 1;
 
-    if (walkInputRef.current.yawDelta !== 0) {
-      yawRef.current += walkInputRef.current.yawDelta * dt * 1.8;
+    if (input.yawDelta !== 0) {
+      yawRef.current += input.yawDelta * turnSpeed;
     }
 
     camera.rotation.order = 'YXZ';
     camera.rotation.set(pitchRef.current, yawRef.current, 0);
 
-    if (forward !== 0 || right !== 0) {
-      const fwdVec = new THREE.Vector3(-Math.sin(yawRef.current), 0, -Math.cos(yawRef.current));
-      const rightVec = new THREE.Vector3(Math.cos(yawRef.current), 0, -Math.sin(yawRef.current));
-      camera.position.addScaledVector(fwdVec, forward * speed * dt);
-      camera.position.addScaledVector(rightVec, right * speed * dt);
-      camera.position.y = 1.65;
+    const sinY = Math.sin(yawRef.current);
+    const cosY = Math.cos(yawRef.current);
+    if (forward !== 0) {
+      camera.position.x -= sinY * forward * speed;
+      camera.position.z -= cosY * forward * speed;
     }
+    if (right !== 0) {
+      camera.position.x += cosY * right * speed;
+      camera.position.z -= sinY * right * speed;
+    }
+    camera.position.y = 1.65;
   });
 
-  if (walkMode) return null;
+  if (walkMode || flyThrough) return null;
 
   return (
     <OrbitControls
@@ -165,9 +188,9 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       makeDefault
       enableDamping
       dampingFactor={0.08}
-      maxPolarAngle={Math.PI / 2 - 0.04}
-      minDistance={1.5}
-      maxDistance={45}
+      minDistance={2.2}
+      maxDistance={65}
+      maxPolarAngle={Math.PI / 2 - 0.03}
     />
   );
 };

@@ -96,13 +96,19 @@ export function createDefaultSpecs(overrides?: Partial<HouseSpecs>): HouseSpecs 
     gateColor: overrides?.gateColor ?? (style === 'neoclassical' ? '#7a5c38' : '#232830'),
     hasFence: overrides?.hasFence ?? true,
     fenceColor: overrides?.fenceColor ?? '#e5e0d8',
+    yardMaterial: overrides?.yardMaterial,
+    hasGarage: overrides?.hasGarage ?? false,
+    hasPatioCanopy: overrides?.hasPatioCanopy ?? false,
+    hasPool: overrides?.hasPool ?? false,
+    hasRooftopTerrace: overrides?.hasRooftopTerrace ?? false,
+    hasSkylight: overrides?.hasSkylight ?? false,
   };
 }
 
 export function createDefaultCostSettings(
   tier: CostSettings['tier'] = 'standard',
 ): CostSettings {
-  const cfg = COST_TIERS[tier];
+  const cfg = COST_TIERS.find((t) => t.id === tier) ?? COST_TIERS[1];
   return {
     tier,
     roughUnitPrice: cfg.roughUnitPrice,
@@ -246,13 +252,15 @@ export function generateHouseFromSpecs(
       makeFurn('f_sofa', 'sofa-3', -halfW + 0.65, livCy, 90),
       makeFurn('f_ct', 'coffee-table', 0, livCy, 90),
       makeFurn('f_tv', 'tv-stand', halfW - 0.35, livCy, 270),
-      makeFurn('f_plant', 'potted-plant', -halfW + 0.45, halfD - 0.5, 0),
-      makeFurn('f_ksink', 'kitchen-counter-sink', -halfW + 0.45, kitCy, 90),
+      makeFurn('f_plant', 'plant-monstera', -halfW + 0.45, halfD - 0.5, 0),
+      makeFurn('f_lamp', 'pendant-lamp', 0, livCy, 0),
+      makeFurn('f_ac', 'ac-wall', 0, halfD - 0.2, 180),
+      makeFurn('f_ksink', 'kitchen-counter', -halfW + 0.45, kitCy, 90),
       makeFurn('f_fridge', 'fridge', -halfW + 0.48, yBackSplit + 0.55, 90),
-      makeFurn('f_dining', 'dining-table-round', halfW - 1.25, kitCy, 0),
+      makeFurn('f_dining', 'dining-set', halfW - 1.25, kitCy, 0),
       makeFurn('f_bed1', 'bed-double', (-halfW + xBathSplit) / 2, backCy, 0),
       makeFurn('f_toilet', 'toilet', halfW - 0.45, -halfD + 0.55, 0),
-      makeFurn('f_bsink', 'bathroom-sink', xBathSplit + 0.5, -halfD + 0.42, 0),
+      makeFurn('f_bsink', 'sink-vanity', xBathSplit + 0.5, -halfD + 0.42, 0),
     );
   } else {
     // Wide house / Villa / Garden house layout: Left wing Living + Kitchen/Dining, Right wing Bedrooms + Bath
@@ -380,13 +388,14 @@ export function generateHouseFromSpecs(
       makeFurn('f_sofa', 'sofa-l', -halfW + 1.15, livCy, 90),
       makeFurn('f_ct', 'coffee-table', leftCx + 0.1, livCy, 90),
       makeFurn('f_tv', 'tv-stand', xSplit - 0.36, livCy, 270),
-      makeFurn('f_plant', 'potted-plant', -halfW + 0.5, halfD - 0.55, 0),
-      makeFurn('f_lamp', 'floor-lamp', -halfW + 0.5, yLeftSplit + 0.5, 0),
+      makeFurn('f_plant', 'plant-monstera', -halfW + 0.5, halfD - 0.55, 0),
+      makeFurn('f_lamp', 'chandelier', leftCx, livCy, 0),
+      makeFurn('f_ac', 'ac-wall', leftCx, halfD - 0.25, 180),
 
-      makeFurn('f_ksink', 'kitchen-counter-sink', -halfW + 1.35, -halfD + 0.45, 0),
-      makeFurn('f_stove', 'kitchen-stove', -halfW + 3.05, -halfD + 0.45, 0),
+      makeFurn('f_ksink', 'kitchen-counter', -halfW + 1.45, -halfD + 0.45, 0),
+      makeFurn('f_stove', 'kitchen-stove', -halfW + 3.45, -halfD + 0.45, 0),
       makeFurn('f_fridge', 'fridge', xSplit - 0.65, -halfD + 0.52, 0),
-      makeFurn('f_dining', 'dining-table-6', leftCx, kitCy + 0.45, 0),
+      makeFurn('f_dining', 'dining-set', leftCx, kitCy + 0.45, 0),
 
       makeFurn('f_bed1', 'bed-king', halfW - 1.35, bed1Cy, 270),
       makeFurn('f_ns1', 'nightstand', halfW - 0.42, bed1Cy - 1.18, 270),
@@ -398,24 +407,24 @@ export function generateHouseFromSpecs(
     furniture.push(
       makeFurn('f_tub', 'bathtub', halfW - 1.05, bathMid, 0),
       makeFurn('f_toilet', 'toilet', rightCx - 0.35, bathTop + 0.48, 0),
-      makeFurn('f_bsink', 'bathroom-sink', xSplit + 0.85, bathTop + 0.4, 0),
+      makeFurn('f_bsink', 'sink-vanity', xSplit + 0.85, bathTop + 0.4, 0),
     );
 
     if (rightHasTwoBeds) {
       const bed2Cy = (yRightSplit2 + halfD) / 2;
       furniture.push(
         makeFurn('f_bed2', 'bed-double', halfW - 1.25, bed2Cy + 0.15, 270),
-        makeFurn('f_desk', 'office-desk', xSplit + 1.1, yRightSplit2 + 0.52, 0),
+        makeFurn('f_desk', 'desk', xSplit + 1.1, yRightSplit2 + 0.52, 0),
         makeFurn('f_ochair', 'office-chair', xSplit + 1.1, yRightSplit2 + 1.18, 180),
       );
     }
 
-    // Outdoor garden tree & lounge in front yard if land has space
-    if (specs.landDepth - bd >= 3.0) {
-      const yardY = halfD + (specs.landDepth - bd) * 0.38;
+    // Outdoor lamp & 1:1 scale SUV in front yard if land has space
+    if (specs.landDepth - bd >= 4.0) {
+      const yardY = halfD + (specs.landDepth - bd) * 0.36;
       furniture.push(
-        makeFurn('f_tree1', 'garden-tree', -halfW - 0.4, yardY, 0),
         makeFurn('f_olamp', 'outdoor-lamp', halfW - 0.6, yardY, 0),
+        makeFurn('f_car1', 'car-suv', -halfW * 0.2, yardY + 0.4, 0),
       );
     }
   }

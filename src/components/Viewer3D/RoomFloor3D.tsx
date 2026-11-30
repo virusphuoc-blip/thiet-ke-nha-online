@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { FLOOR_MATERIALS } from '../../constants/app';
 import type { Room } from '../../types/floorplan';
-import { getFloorTexture } from './textures';
+import { getFloorPbrSet } from './textures';
 
 interface RoomFloor3DProps {
   room: Room;
@@ -11,30 +11,36 @@ interface RoomFloor3DProps {
 }
 
 export const RoomFloor3D: React.FC<RoomFloor3DProps> = ({ room, isSelected, onSelect }) => {
-  const matOption =
-    FLOOR_MATERIALS.find((m) => m.id === room.floorMaterial) || FLOOR_MATERIALS[0];
+  const matMeta =
+    FLOOR_MATERIALS.find((m) => m.id === room.floorMaterial) ?? FLOOR_MATERIALS[0];
+
+  const pbr = useMemo(
+    () => getFloorPbrSet(room.floorMaterial, room.floorTileSize, room.floorLayPattern),
+    [room.floorMaterial, room.floorTileSize, room.floorLayPattern],
+  );
 
   const geometry = useMemo(() => {
     if (room.points.length < 3) return null;
     const shape = new THREE.Shape();
-    room.points.forEach((p, idx) => {
-      // Shape is in XY; rotated -PI/2 around X maps (x, y) -> (x, 0, -y), so pass (p.x, -p.y)
-      if (idx === 0) shape.moveTo(p.x, -p.y);
-      else shape.lineTo(p.x, -p.y);
-    });
+    shape.moveTo(room.points[0].x, -room.points[0].y);
+    for (let i = 1; i < room.points.length; i++) {
+      shape.lineTo(room.points[i].x, -room.points[i].y);
+    }
     shape.closePath();
-    return new THREE.ShapeGeometry(shape);
+    const geom = new THREE.ShapeGeometry(shape);
+    geom.rotateX(-Math.PI / 2);
+    return geom;
   }, [room.points]);
 
-  const texture = useMemo(() => getFloorTexture(room.floorMaterial), [room.floorMaterial]);
-
   if (!geometry) return null;
+
+  // Tint white or subtle tint so real photographic Poly Haven texture shines through crisply
+  const tintColor = isSelected ? '#dbeafe' : room.floorTint || '#ffffff';
 
   return (
     <mesh
       geometry={geometry}
-      rotation={[-Math.PI / 2, 0, 0]}
-      position={[0, 0.012, 0]}
+      position={[0, 0.014, 0]}
       receiveShadow
       onClick={(e) => {
         e.stopPropagation();
@@ -42,11 +48,14 @@ export const RoomFloor3D: React.FC<RoomFloor3DProps> = ({ room, isSelected, onSe
       }}
     >
       <meshStandardMaterial
-        map={texture}
-        roughness={matOption.roughness}
-        metalness={matOption.metalness}
-        emissive={isSelected ? '#4f46e5' : '#000000'}
-        emissiveIntensity={isSelected ? 0.12 : 0}
+        map={pbr.map}
+        normalMap={pbr.normalMap}
+        normalScale={new THREE.Vector2(0.55, 0.55)}
+        roughnessMap={pbr.roughnessMap}
+        color={tintColor}
+        roughness={matMeta.roughness}
+        metalness={matMeta.metalness}
+        envMapIntensity={matMeta.roughness < 0.3 ? 1.35 : 0.85}
       />
     </mesh>
   );

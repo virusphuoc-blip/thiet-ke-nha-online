@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Calculator,
   Copy,
@@ -9,12 +9,19 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  CAR_COLOR_SWATCHES,
+  FLOOR_LAY_PATTERNS,
   FLOOR_MATERIALS,
+  FLOOR_MATERIAL_GROUPS,
+  FLOOR_TILE_SIZES,
   FURNITURE_COLOR_SWATCHES,
   HOUSE_STYLES,
   ORIENTATIONS,
   ROOM_FUNCTIONS,
   WALL_COLOR_SWATCHES,
+  type FloorLayPattern,
+  type FloorMaterialGroup,
+  type FloorTileSize,
 } from '../../constants/app';
 import { getCatalogItem } from '../../data/furnitureCatalog';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
@@ -35,6 +42,7 @@ const OPENING_TYPE_OPTIONS: Array<{ id: OpeningType; label: string }> = [
 ];
 
 export const RightInspector: React.FC = () => {
+  const [floorGroup, setFloorGroup] = useState<FloorMaterialGroup>('tile');
   const project = useFloorPlanStore((s) => s.project);
   const selection = useFloorPlanStore((s) => s.selection);
 
@@ -42,14 +50,21 @@ export const RightInspector: React.FC = () => {
   const updateWall = useFloorPlanStore((s) => s.updateWall);
   const updateOpening = useFloorPlanStore((s) => s.updateOpening);
   const updateRoom = useFloorPlanStore((s) => s.updateRoom);
+  const applyFloorToAllRooms = useFloorPlanStore((s) => s.applyFloorToAllRooms);
   const updateFurniture = useFloorPlanStore((s) => s.updateFurniture);
   const duplicateFurniture = useFloorPlanStore((s) => s.duplicateFurniture);
   const deleteSelected = useFloorPlanStore((s) => s.deleteSelected);
   const setActiveModal = useFloorPlanStore((s) => s.setActiveModal);
 
   const costSummary = useMemo(
-    () => estimateConstructionCost(project.specs, project.costSettings, project.furniture),
-    [project.specs, project.costSettings, project.furniture],
+    () =>
+      estimateConstructionCost(
+        project.specs,
+        project.costSettings,
+        project.furniture,
+        project.rooms,
+      ),
+    [project.specs, project.costSettings, project.furniture, project.rooms],
   );
 
   // DEFAULT PANEL: House Specs + Live Cost Summary
@@ -486,26 +501,111 @@ export const RightInspector: React.FC = () => {
                 </div>
 
                 <div>
-                  <div className="mb-1.5 font-medium text-slate-700">Vật liệu sàn (8 mẫu)</div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">Lựa chọn sàn nhà (PBR thật)</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyFloorToAllRooms(
+                          room.floorMaterial,
+                          room.floorTileSize,
+                          room.floorLayPattern,
+                        )
+                      }
+                      className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                    >
+                      Áp dụng cả nhà
+                    </button>
+                  </div>
+
+                  {/* 4 Floor Groups */}
+                  <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold">
+                    {FLOOR_MATERIAL_GROUPS.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setFloorGroup(g.id)}
+                        className={`rounded-md py-1 transition ${
+                          floorGroup === g.id ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600'
+                        }`}
+                      >
+                        {g.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Tile Size (60x60 / 80x80 / 30x60) */}
+                  {floorGroup === 'tile' && (
+                    <div className="mb-2">
+                      <div className="mb-1 text-[10px] font-medium text-slate-500">Kích thước gạch</div>
+                      <div className="flex gap-1">
+                        {FLOOR_TILE_SIZES.map((sz) => (
+                          <button
+                            key={sz.id}
+                            type="button"
+                            onClick={() => updateRoom(room.id, { floorTileSize: sz.id as FloorTileSize })}
+                            className={`flex-1 rounded border py-1 text-[10px] font-semibold ${
+                              (room.floorTileSize ?? '60x60') === sz.id
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                                : 'border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {sz.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Wood Lay Pattern (Straight / Herringbone / Staggered) */}
+                  {floorGroup === 'wood' && (
+                    <div className="mb-2">
+                      <div className="mb-1 text-[10px] font-medium text-slate-500">Kiểu lát gỗ</div>
+                      <div className="flex gap-1">
+                        {FLOOR_LAY_PATTERNS.map((pat) => (
+                          <button
+                            key={pat.id}
+                            type="button"
+                            onClick={() =>
+                              updateRoom(room.id, { floorLayPattern: pat.id as FloorLayPattern })
+                            }
+                            className={`flex-1 rounded border py-1 text-[10px] font-semibold ${
+                              (room.floorLayPattern ?? 'straight') === pat.id
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                                : 'border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {pat.id === 'herringbone' ? 'Xương cá' : pat.id === 'staggered' ? 'So le' : 'Thẳng'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-1.5">
-                    {FLOOR_MATERIALS.map((mat) => (
+                    {FLOOR_MATERIALS.filter((m) => m.group === floorGroup).map((mat) => (
                       <button
                         key={mat.id}
                         type="button"
                         onClick={() =>
                           updateRoom(room.id, { floorMaterial: mat.id as FloorMaterialId })
                         }
-                        className={`flex items-center gap-2 rounded-lg border p-2 text-left transition ${
+                        className={`flex flex-col rounded-lg border p-2 text-left transition ${
                           room.floorMaterial === mat.id
                             ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
                             : 'border-slate-200 hover:bg-slate-50'
                         }`}
                       >
-                        <span
-                          className="h-5 w-5 shrink-0 rounded border border-black/10"
-                          style={{ backgroundColor: mat.previewColor }}
-                        />
-                        <span className="truncate text-[11px] font-medium">{mat.name}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-4 w-4 shrink-0 rounded border border-black/15"
+                            style={{ backgroundColor: mat.previewColor }}
+                          />
+                          <span className="truncate text-[11px] font-medium">{mat.name}</span>
+                        </div>
+                        <span className="mt-0.5 text-[10px] text-slate-400">
+                          {(mat.pricePerM2 / 1000).toLocaleString('vi-VN')}k đ/m²
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -673,7 +773,10 @@ export const RightInspector: React.FC = () => {
                     />
                   </div>
                   <div className="grid grid-cols-6 gap-1.5">
-                    {FURNITURE_COLOR_SWATCHES.map((hex) => (
+                    {(item.type.startsWith('car-')
+                      ? CAR_COLOR_SWATCHES.map((c) => c.hex)
+                      : FURNITURE_COLOR_SWATCHES
+                    ).map((hex) => (
                       <button
                         key={hex}
                         type="button"

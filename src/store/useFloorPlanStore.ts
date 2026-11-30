@@ -26,6 +26,7 @@ import type {
   OpeningType,
   Point2D,
   ProjectData,
+  ProjectVersion,
   Room,
   SavedProjectEntry,
   Selection,
@@ -33,6 +34,9 @@ import type {
   ViewMode,
   Wall,
 } from '../types/floorplan';
+import type { FloorLayPattern, FloorTileSize } from '../constants/app';
+import { estimateConstructionCost } from '../utils/costEstimator';
+import { parseShareLinkFromHash } from '../utils/dossierExport';
 import { captureCurrentThumbnail } from '../utils/exportRegistry';
 import { createId, isWallDuplicate } from '../utils/geometry';
 import { generateHouseFromSpecs } from '../utils/houseGenerator';
@@ -54,6 +58,10 @@ export type ActiveModalType =
   | 'cost'
   | 'auth'
   | 'shortcuts'
+  | 'fengshui'
+  | 'advisor'
+  | 'versions'
+  | 'dossier'
   | null;
 
 interface ToastMessage {
@@ -122,6 +130,15 @@ interface FloorPlanState {
   setProjectName: (name: string) => void;
   updateSpecs: (patch: Partial<HouseSpecs>, recordHistory?: boolean) => void;
   applyPaintToAllWalls: (color: string, side: 'interior' | 'exterior') => void;
+  applyFloorToAllRooms: (
+    floorMaterial: FloorMaterialId,
+    floorTileSize?: FloorTileSize,
+    floorLayPattern?: FloorLayPattern,
+    floorTint?: string,
+  ) => void;
+  saveProjectVersion: (label?: string) => void;
+  restoreProjectVersion: (versionId: string) => void;
+  deleteProjectVersion: (versionId: string) => void;
   updateCostSettings: (patch: Partial<CostSettings>) => void;
   setCostTier: (tier: CostTier) => void;
   addWall: (start: Point2D, end: Point2D) => Wall;
@@ -165,6 +182,10 @@ interface FloorPlanState {
 }
 
 function getInitialProject(): ProjectData {
+  const shared = parseShareLinkFromHash();
+  if (shared) {
+    return normalizeProjectData(shared);
+  }
   const stored = loadCurrentProject();
   if (stored) return stored;
   // Default starter: Modern 2-story Villa / House in 3D so users immediately see an architectural showcase
@@ -288,6 +309,70 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       });
     },
 
+    applyFloorToAllRooms: (floorMaterial, floorTileSize, floorLayPattern, floorTint) => {
+      applyMutation((draft) => {
+        draft.rooms.forEach((r) => {
+          r.floorMaterial = floorMaterial;
+          if (floorTileSize) r.floorTileSize = floorTileSize;
+          if (floorLayPattern) r.floorLayPattern = floorLayPattern;
+          if (floorTint !== undefined) r.floorTint = floorTint;
+        });
+      });
+      get().showToast('Đã áp dụng vật liệu sàn cho toàn bộ các phòng', 'success');
+    },
+
+    saveProjectVersion: (label) => {
+      const current = get().project;
+      const cost = estimateConstructionCost(
+        current.specs,
+        current.costSettings,
+        current.furniture,
+        current.rooms,
+      );
+      const { versions: existing = [], ...snapshot } = cloneProject(current);
+      const nextVersion: ProjectVersion = {
+        id: createId('ver'),
+        label: label?.trim() || `Phiên bản #${existing.length + 1}`,
+        createdAt: new Date().toISOString(),
+        totalCost: cost.totalCost,
+        totalFloorArea: current.specs.totalFloorArea,
+        floors: current.specs.floors,
+        furnitureCount: current.furniture.length,
+        snapshot,
+      };
+      applyMutation((draft) => {
+        draft.versions = [nextVersion, ...(draft.versions ?? [])].slice(0, 12);
+      }, false);
+      get().showToast(`Đã lưu "${nextVersion.label}" để so sánh`, 'success');
+    },
+
+    restoreProjectVersion: (versionId) => {
+      const current = get().project;
+      const found = (current.versions ?? []).find((v) => v.id === versionId);
+      if (!found) return;
+      const restored: ProjectData = {
+        ...cloneProject(found.snapshot as ProjectData),
+        versions: current.versions,
+        updatedAt: new Date().toISOString(),
+      };
+      saveCurrentProject(restored);
+      set({
+        project: restored,
+        past: [...get().past, current].slice(-MAX_HISTORY),
+        future: [],
+        selection: null,
+        activeModal: null,
+      });
+      get().showToast(`Đã khôi phục "${found.label}"`, 'success');
+    },
+
+    deleteProjectVersion: (versionId) => {
+      applyMutation((draft) => {
+        draft.versions = (draft.versions ?? []).filter((v) => v.id !== versionId);
+      }, false);
+      get().showToast('Đã xóa phiên bản đã lưu', 'info');
+    },
+
     updateCostSettings: (patch) => {
       applyMutation((draft) => {
         draft.costSettings = { ...draft.costSettings, ...patch };
@@ -295,7 +380,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     },
 
     setCostTier: (tier) => {
-      const cfg = COST_TIERS[tier];
+      const cfg = COST_TIERS.find((t) => t.id === tier) ?? COST_TIERS[1];
       applyMutation((draft) => {
         draft.costSettings = {
           tier,

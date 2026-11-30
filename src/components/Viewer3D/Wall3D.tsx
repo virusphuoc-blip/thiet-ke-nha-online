@@ -1,17 +1,19 @@
 import React, { useMemo } from 'react';
 import { Edges } from '@react-three/drei';
 import * as THREE from 'three';
-import type { Opening, Wall } from '../../types/floorplan';
+import type { LightingMood, Opening, Wall } from '../../types/floorplan';
 import { wallAngle, wallLength } from '../../utils/geometry';
-import { getStuccoBumpTexture } from './textures';
+import { getFabricPbrSet, getPbrTextureSet, getWallPlasterSet } from './textures';
 
 interface Wall3DProps {
   wall: Wall;
   openings: Opening[];
   isSelected: boolean;
+  selectedOpeningId: string | null;
   wallCutaway: boolean;
   transparentWalls: boolean;
   wallOpacity: number;
+  lightingMood?: LightingMood;
   onSelectWall: (id: string) => void;
   onSelectOpening: (id: string) => void;
 }
@@ -20,89 +22,77 @@ export const Wall3D: React.FC<Wall3DProps> = ({
   wall,
   openings,
   isSelected,
+  selectedOpeningId,
   wallCutaway,
   transparentWalls,
   wallOpacity,
+  lightingMood = 'day',
   onSelectWall,
   onSelectOpening,
 }) => {
   const length = wallLength(wall);
   const angle = wallAngle(wall);
-  const effectiveHeight = wallCutaway ? Math.min(wall.height, 1.15) : wall.height;
-  const stuccoBump = useMemo(() => getStuccoBumpTexture(), []);
+  const height = wallCutaway ? Math.min(wall.height, 1.05) : wall.height;
+  const thickness = wall.thickness;
 
-  // Build extruded wall geometry with genuine holes punched for every door & window
-  const { wallGeometry, clampedOpenings } = useMemo(() => {
+  const plasterPbr = useMemo(
+    () => getWallPlasterSet(Math.max(0.4, length * 0.28), Math.max(0.4, height * 0.28)),
+    [length, height],
+  );
+  const woodPbr = useMemo(() => getPbrTextureSet('wood-walnut', 0.8, 1.4), []);
+  const curtainPbr = useMemo(() => getFabricPbrSet(2, 3), []);
+
+  const geometry = useMemo(() => {
     const shape = new THREE.Shape();
     shape.moveTo(0, 0);
     shape.lineTo(length, 0);
-    shape.lineTo(length, effectiveHeight);
-    shape.lineTo(0, effectiveHeight);
+    shape.lineTo(length, height);
+    shape.lineTo(0, height);
     shape.closePath();
-
-    const validOpenings: Array<{
-      op: Opening;
-      left: number;
-      right: number;
-      bottom: number;
-      top: number;
-      width: number;
-      height: number;
-    }> = [];
 
     for (const op of openings) {
       const center = op.position * length;
-      const halfW = Math.min(op.width / 2, length / 2 - 0.08);
-      if (halfW <= 0.1) continue;
+      const halfW = Math.min(op.width / 2, length / 2 - 0.1);
       const left = Math.max(0.06, center - halfW);
       const right = Math.min(length - 0.06, center + halfW);
-      if (right - left <= 0.2) continue;
+      const bottom = Math.max(0.005, op.sillHeight);
+      const maxOpH = op.type.startsWith('door') ? Math.min(op.height, 2.2) : op.height;
+      const top = Math.min(height - 0.06, bottom + maxOpH);
 
-      const bottom = Math.max(0, op.sillHeight);
-      const top = Math.min(effectiveHeight - 0.05, bottom + op.height);
-      if (top - bottom <= 0.2) continue;
-
-      const hole = new THREE.Path();
-      hole.moveTo(left, bottom);
-      hole.lineTo(right, bottom);
-      hole.lineTo(right, top);
-      hole.lineTo(left, top);
-      hole.closePath();
-      shape.holes.push(hole);
-
-      validOpenings.push({
-        op,
-        left,
-        right,
-        bottom,
-        top,
-        width: right - left,
-        height: top - bottom,
-      });
+      if (right - left > 0.12 && top - bottom > 0.15) {
+        const hole = new THREE.Path();
+        hole.moveTo(left, bottom);
+        hole.lineTo(right, bottom);
+        hole.lineTo(right, top);
+        hole.lineTo(left, top);
+        hole.closePath();
+        shape.holes.push(hole);
+      }
     }
 
-    const geom = new THREE.ExtrudeGeometry(shape, {
-      depth: wall.thickness,
+    const extrude = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
       bevelEnabled: false,
     });
-    geom.translate(0, 0, -wall.thickness / 2);
-    geom.computeVertexNormals();
-
-    return { wallGeometry: geom, clampedOpenings: validOpenings };
-  }, [length, effectiveHeight, wall.thickness, openings]);
+    extrude.translate(0, 0, -thickness / 2);
+    extrude.computeVertexNormals();
+    return extrude;
+  }, [length, height, thickness, openings]);
 
   if (length < 0.05) return null;
 
-  const frameDepth = wall.thickness + 0.035;
-  const opacityVal = transparentWalls ? Math.max(0.04, wallOpacity / 100) : 1;
-  const isGhost = transparentWalls && opacityVal < 0.98;
-  const displayColor = isSelected ? '#c7d2fe' : wall.exteriorColor || wall.color;
+  const exteriorHex = wall.exteriorColor || wall.color || '#f2efe9';
+  const interiorHex = wall.color || '#f2efe9';
+  const displayColor = isSelected ? '#93c5fd' : exteriorHex;
+  const isGhost = transparentWalls;
+  const opacityVal = isGhost ? Math.max(0.04, wallOpacity / 100) : 1;
+  const isEvening = lightingMood === 'evening';
 
   return (
     <group position={[wall.start.x, 0, wall.start.y]} rotation={[0, -angle, 0]}>
-      {/* Main Architectural Wall Mesh */}
+      {/* Main architectural wall with real Poly Haven plaster PBR */}
       <mesh
-        geometry={wallGeometry}
+        geometry={geometry}
         castShadow={!isGhost}
         receiveShadow
         onClick={(e) => {
@@ -112,9 +102,11 @@ export const Wall3D: React.FC<Wall3DProps> = ({
       >
         <meshStandardMaterial
           key={isGhost ? 'ghost' : 'solid'}
+          map={isGhost ? null : plasterPbr.map}
+          normalMap={isGhost ? null : plasterPbr.normalMap}
+          normalScale={new THREE.Vector2(0.45, 0.45)}
+          roughnessMap={isGhost ? null : plasterPbr.roughnessMap}
           color={displayColor}
-          bumpMap={stuccoBump}
-          bumpScale={0.012}
           roughness={0.86}
           metalness={0.02}
           transparent={isGhost}
@@ -125,125 +117,58 @@ export const Wall3D: React.FC<Wall3DProps> = ({
       </mesh>
 
       {/* Interior paint face overlay if interior color differs from exterior color */}
-      {!isGhost &&
-        wall.exteriorColor &&
-        wall.exteriorColor.toLowerCase() !== wall.color.toLowerCase() && (
-          <mesh position={[length / 2, effectiveHeight / 2, wall.thickness / 2 + 0.002]} receiveShadow>
-            <planeGeometry args={[length - 0.02, effectiveHeight - 0.02]} />
-            <meshStandardMaterial
-              color={wall.color}
-              bumpMap={stuccoBump}
-              bumpScale={0.008}
-              roughness={0.88}
-            />
-          </mesh>
-        )}
-
-      {/* Subtle wooden baseboard trim along floor line */}
-      {!isGhost && clampedOpenings.every((c) => c.bottom > 0.1) && (
-        <mesh position={[length / 2, 0.05, 0]} receiveShadow>
-          <boxGeometry args={[length, 0.1, wall.thickness + 0.018]} />
-          <meshStandardMaterial color="#e5e0d8" roughness={0.55} />
+      {!isGhost && interiorHex.toLowerCase() !== exteriorHex.toLowerCase() && openings.length === 0 && (
+        <mesh position={[length / 2, height / 2, -thickness / 2 - 0.004]} receiveShadow>
+          <planeGeometry args={[Math.max(0.1, length - 0.02), Math.max(0.1, height - 0.02)]} />
+          <meshStandardMaterial
+            map={plasterPbr.map}
+            normalMap={plasterPbr.normalMap}
+            normalScale={new THREE.Vector2(0.35, 0.35)}
+            color={interiorHex}
+            roughness={0.88}
+            side={THREE.DoubleSide}
+          />
         </mesh>
       )}
 
-      {/* Top cap trim in cutaway mode */}
+      {/* Architectural timber baseboard skirting */}
+      {!isGhost && (
+        <mesh position={[length / 2, 0.055, 0]} receiveShadow>
+          <boxGeometry args={[length, 0.11, thickness + 0.018]} />
+          <meshStandardMaterial color="#d9d3c9" roughness={0.62} />
+        </mesh>
+      )}
+
+      {/* Cutaway top cap */}
       {wallCutaway && !isGhost && (
-        <mesh position={[length / 2, effectiveHeight + 0.008, 0]} receiveShadow>
-          <boxGeometry args={[length, 0.018, wall.thickness + 0.012]} />
+        <mesh position={[length / 2, height + 0.006, 0]}>
+          <boxGeometry args={[length, 0.012, thickness + 0.004]} />
           <meshStandardMaterial color="#cbd5e1" roughness={0.6} />
         </mesh>
       )}
 
-      {/* Detailed 3D Doors & Windows */}
-      {clampedOpenings.map(({ op, left, bottom, width, height }) => {
-        const cx = left + width / 2;
-        const cy = bottom + height / 2;
-        const isWindow = op.type.startsWith('window');
-        const frameT = 0.055;
+      {/* Openings (real depth, mullions, curtains, wood-grain paneled doors) */}
+      {openings.map((op) => {
+        const cx = op.position * length;
+        const isDoor = op.type.startsWith('door');
+        const effectiveOpH = isDoor ? Math.min(op.height, 2.18) : op.height;
+        const opH = Math.min(effectiveOpH, height - op.sillHeight - 0.04);
+        if (opH <= 0.15) return null;
+        const cy = op.sillHeight + opH / 2;
+        const opSelected = selectedOpeningId === op.id;
 
-        if (isWindow) {
-          return (
-            <group
-              key={op.id}
-              position={[cx, cy, 0]}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectOpening(op.id);
-              }}
-            >
-              {/* Dark Xingfa aluminum outer frame */}
-              <mesh position={[0, height / 2 - frameT / 2, 0]} castShadow={!isGhost}>
-                <boxGeometry args={[width, frameT, frameDepth]} />
-                <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-              </mesh>
-              {/* Stone/concrete protruding sill */}
-              <mesh position={[0, -height / 2 + frameT / 2, 0]} castShadow={!isGhost}>
-                <boxGeometry args={[width + 0.08, frameT * 1.2, frameDepth + 0.08]} />
-                <meshStandardMaterial color="#e5e2dc" roughness={0.45} />
-              </mesh>
-              <mesh position={[-width / 2 + frameT / 2, 0, 0]} castShadow={!isGhost}>
-                <boxGeometry args={[frameT, height, frameDepth]} />
-                <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-              </mesh>
-              <mesh position={[width / 2 - frameT / 2, 0, 0]} castShadow={!isGhost}>
-                <boxGeometry args={[frameT, height, frameDepth]} />
-                <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-              </mesh>
-              {/* Center mullion */}
-              <mesh position={[0, 0, 0]}>
-                <boxGeometry args={[0.032, height - frameT * 2, frameDepth * 0.55]} />
-                <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-              </mesh>
-              {op.type === 'window-wide' && (
-                <>
-                  <mesh position={[-width * 0.25, 0, 0]}>
-                    <boxGeometry args={[0.025, height - frameT * 2, frameDepth * 0.45]} />
-                    <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-                  </mesh>
-                  <mesh position={[width * 0.25, 0, 0]}>
-                    <boxGeometry args={[0.025, height - frameT * 2, frameDepth * 0.45]} />
-                    <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-                  </mesh>
-                </>
-              )}
-              {op.type === 'window-arch' && (
-                <mesh position={[0, height * 0.26, 0]}>
-                  <boxGeometry args={[width - frameT * 2, 0.028, frameDepth * 0.45]} />
-                  <meshStandardMaterial color="#272f3b" roughness={0.35} metalness={0.55} />
-                </mesh>
-              )}
-              {/* Reflective architectural glass */}
-              <mesh>
-                <boxGeometry args={[width - frameT * 2, height - frameT * 2, 0.016]} />
-                <meshPhysicalMaterial
-                  color="#cfe7f5"
-                  transparent
-                  opacity={0.34}
-                  roughness={0.05}
-                  metalness={0.18}
-                  reflectivity={0.9}
-                />
-              </mesh>
-            </group>
-          );
-        }
+        const frameColor = opSelected
+          ? '#2563eb'
+          : op.type === 'door-steel'
+            ? '#334155'
+            : op.type === 'door-sliding'
+              ? '#1e293b'
+              : isDoor
+                ? '#5c3c24'
+                : '#222933';
 
-        // Door frame colors by door type
-        const doorFrameColor =
-          op.type === 'door-sliding'
-            ? '#272f3b'
-            : op.type === 'door-steel'
-              ? '#4a3525'
-              : op.type === 'door-arch'
-                ? '#f0ebe2'
-                : '#634129';
-        const doorLeafColor =
-          op.type === 'door-steel'
-            ? '#5c3c24'
-            : op.type === 'door-arch'
-              ? '#784f30'
-              : '#875734';
+        const frameDepth = thickness + 0.045;
+        const frameThick = 0.055;
 
         return (
           <group
@@ -254,106 +179,189 @@ export const Wall3D: React.FC<Wall3DProps> = ({
               onSelectOpening(op.id);
             }}
           >
-            {/* Door header & jambs */}
-            <mesh position={[0, height / 2 - frameT / 2, 0]} castShadow={!isGhost}>
-              <boxGeometry args={[width + 0.04, frameT, frameDepth]} />
-              <meshStandardMaterial color={doorFrameColor} roughness={0.48} />
+            {/* Deep outer jambs & header */}
+            <mesh position={[-op.width / 2 + frameThick / 2, 0, 0]} castShadow>
+              <boxGeometry args={[frameThick, opH, frameDepth]} />
+              <meshStandardMaterial color={frameColor} roughness={0.35} metalness={isDoor ? 0.12 : 0.65} />
             </mesh>
-            <mesh position={[-width / 2 + frameT / 2, 0, 0]} castShadow={!isGhost}>
-              <boxGeometry args={[frameT, height, frameDepth]} />
-              <meshStandardMaterial color={doorFrameColor} roughness={0.48} />
+            <mesh position={[op.width / 2 - frameThick / 2, 0, 0]} castShadow>
+              <boxGeometry args={[frameThick, opH, frameDepth]} />
+              <meshStandardMaterial color={frameColor} roughness={0.35} metalness={isDoor ? 0.12 : 0.65} />
             </mesh>
-            <mesh position={[width / 2 - frameT / 2, 0, 0]} castShadow={!isGhost}>
-              <boxGeometry args={[frameT, height, frameDepth]} />
-              <meshStandardMaterial color={doorFrameColor} roughness={0.48} />
+            <mesh position={[0, opH / 2 - frameThick / 2, 0]} castShadow>
+              <boxGeometry args={[op.width, frameThick, frameDepth]} />
+              <meshStandardMaterial color={frameColor} roughness={0.35} metalness={isDoor ? 0.12 : 0.65} />
             </mesh>
 
-            {op.type === 'door-sliding' ? (
-              <>
-                <group position={[-width * 0.22, -0.02, -0.02]}>
-                  <mesh castShadow={!isGhost}>
-                    <boxGeometry args={[width * 0.48, height - frameT, 0.032]} />
-                    <meshPhysicalMaterial color="#cfe7f5" transparent opacity={0.38} roughness={0.06} metalness={0.15} />
-                  </mesh>
-                  <mesh position={[width * 0.2, 0, 0.024]}>
-                    <boxGeometry args={[0.025, 0.3, 0.024]} />
-                    <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.22} />
-                  </mesh>
-                </group>
-                <group position={[width * 0.22, -0.02, 0.02]}>
-                  <mesh castShadow={!isGhost}>
-                    <boxGeometry args={[width * 0.48, height - frameT, 0.032]} />
-                    <meshPhysicalMaterial color="#cfe7f5" transparent opacity={0.38} roughness={0.06} metalness={0.15} />
-                  </mesh>
-                  <mesh position={[-width * 0.2, 0, 0.024]}>
-                    <boxGeometry args={[0.025, 0.3, 0.024]} />
-                    <meshStandardMaterial color="#1f2937" metalness={0.75} roughness={0.22} />
-                  </mesh>
-                </group>
-              </>
-            ) : op.type === 'door-double' || op.type === 'door-arch' ? (
-              <>
-                {/* Double wood / neoclassical main doors */}
-                <group
-                  position={[-width / 2 + frameT, 0, 0]}
-                  rotation={[0, op.flip ? 0.16 : -0.16, 0]}
-                >
-                  <mesh position={[(width - frameT * 2) / 4, -frameT / 2, 0]} castShadow={!isGhost}>
-                    <boxGeometry args={[(width - frameT * 2) / 2 - 0.01, height - frameT, 0.048]} />
-                    <meshStandardMaterial color={doorLeafColor} roughness={0.46} />
-                  </mesh>
-                  <mesh position={[(width - frameT * 2) / 2 - 0.08, -0.06, 0.042]}>
-                    <boxGeometry args={[0.024, 0.22, 0.038]} />
-                    <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.2} />
-                  </mesh>
-                </group>
-                <group
-                  position={[width / 2 - frameT, 0, 0]}
-                  rotation={[0, op.flip ? -0.16 : 0.16, 0]}
-                >
-                  <mesh position={[-(width - frameT * 2) / 4, -frameT / 2, 0]} castShadow={!isGhost}>
-                    <boxGeometry args={[(width - frameT * 2) / 2 - 0.01, height - frameT, 0.048]} />
-                    <meshStandardMaterial color={doorLeafColor} roughness={0.46} />
-                  </mesh>
-                  <mesh position={[-(width - frameT * 2) / 2 + 0.08, -0.06, 0.042]}>
-                    <boxGeometry args={[0.024, 0.22, 0.038]} />
-                    <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.2} />
-                  </mesh>
-                </group>
-              </>
-            ) : (
-              /* Single door (standard / glass-wood / steel) */
-              <group
-                position={[-width / 2 + frameT, 0, 0]}
-                rotation={[0, op.flip ? 0.28 : -0.28, 0]}
-              >
-                <mesh
-                  position={[(width - frameT * 2) / 2, -frameT / 2, 0]}
-                  castShadow={!isGhost}
-                  receiveShadow
-                >
-                  <boxGeometry args={[width - frameT * 2, height - frameT, 0.045]} />
-                  <meshStandardMaterial color={doorLeafColor} roughness={0.48} />
+            {isDoor ? (
+              <group>
+                {/* Threshold sill */}
+                <mesh position={[0, -opH / 2 + 0.015, 0]} receiveShadow>
+                  <boxGeometry args={[op.width + 0.04, 0.03, frameDepth + 0.02]} />
+                  <meshStandardMaterial color="#8d877f" roughness={0.45} />
                 </mesh>
-                {op.type === 'door-glass-wood' ? (
-                  <mesh position={[(width - frameT * 2) / 2, 0.18, 0.024]}>
-                    <boxGeometry args={[(width - frameT * 2) * 0.58, height * 0.48, 0.012]} />
-                    <meshPhysicalMaterial color="#cfe7f5" transparent opacity={0.55} roughness={0.08} />
-                  </mesh>
+
+                {op.type === 'door-sliding' ? (
+                  <>
+                    {/* Sliding Xingfa glass door */}
+                    {[-1, 1].map((side) => (
+                      <group key={side} position={[side * (op.width * 0.23), 0, side * 0.022]}>
+                        <mesh>
+                          <boxGeometry args={[op.width * 0.47, opH - 0.08, 0.038]} />
+                          <meshStandardMaterial color="#1f2937" metalness={0.68} roughness={0.3} />
+                        </mesh>
+                        <mesh position={[0, 0, 0]}>
+                          <boxGeometry args={[op.width * 0.39, opH - 0.2, 0.018]} />
+                          <meshPhysicalMaterial
+                            color={isEvening ? '#fef3c7' : '#b8d8e8'}
+                            transparent
+                            opacity={0.45}
+                            roughness={0.05}
+                            metalness={0.18}
+                            clearcoat={1}
+                            envMapIntensity={1.8}
+                          />
+                        </mesh>
+                      </group>
+                    ))}
+                  </>
                 ) : (
-                  <mesh position={[(width - frameT * 2) / 2, 0.22, 0.025]}>
-                    <boxGeometry args={[(width - frameT * 2) * 0.64, height * 0.32, 0.008]} />
-                    <meshStandardMaterial color="#6e472b" roughness={0.52} />
-                  </mesh>
+                  <group
+                    position={[-op.width / 2 + 0.06, 0, op.flip ? -0.02 : 0.02]}
+                    rotation={[0, op.flip ? -0.22 : 0.22, 0]}
+                  >
+                    {/* Real wood-grain paneled door leaf */}
+                    <mesh position={[op.width / 2 - 0.06, 0, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[op.width - 0.11, opH - 0.06, 0.045]} />
+                      <meshStandardMaterial
+                        map={op.type === 'door-steel' ? null : woodPbr.map}
+                        normalMap={op.type === 'door-steel' ? null : woodPbr.normalMap}
+                        normalScale={new THREE.Vector2(0.4, 0.4)}
+                        color={op.type === 'door-steel' ? '#475569' : '#c79a6b'}
+                        roughness={op.type === 'door-steel' ? 0.36 : 0.52}
+                        metalness={op.type === 'door-steel' ? 0.55 : 0.06}
+                      />
+                    </mesh>
+
+                    {/* Recessed decorative door panels (top & bottom) */}
+                    {[-0.42, 0.38].map((py, idx) => (
+                      <mesh key={idx} position={[op.width / 2 - 0.06, py, 0.025]}>
+                        <boxGeometry args={[op.width * 0.62, opH * 0.28, 0.01]} />
+                        <meshStandardMaterial
+                          color={op.type === 'door-steel' ? '#334155' : '#6b4528'}
+                          roughness={0.55}
+                        />
+                      </mesh>
+                    ))}
+
+                    {/* Frosted architectural glass vertical sidelight on glass-wood & double doors */}
+                    {(op.type === 'door-glass-wood' || op.type === 'door-double') && (
+                      <mesh position={[op.width / 2 - 0.06, 0.1, 0]}>
+                        <boxGeometry args={[op.width * 0.24, opH * 0.64, 0.052]} />
+                        <meshPhysicalMaterial
+                          color="#dbeafe"
+                          transparent
+                          opacity={0.58}
+                          roughness={0.12}
+                          clearcoat={1}
+                        />
+                      </mesh>
+                    )}
+
+                    {/* Brushed stainless vertical pull handle (both sides) */}
+                    {[-0.042, 0.042].map((hz, hi) => (
+                      <group key={hi} position={[op.width - 0.2, -0.05, hz]}>
+                        <mesh>
+                          <cylinderGeometry args={[0.011, 0.011, 0.36, 12]} />
+                          <meshStandardMaterial color="#e2e8f0" metalness={0.92} roughness={0.18} />
+                        </mesh>
+                        <mesh position={[0, 0.12, -Math.sign(hz) * 0.018]} rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.008, 0.008, 0.036, 8]} />
+                          <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
+                        </mesh>
+                        <mesh position={[0, -0.12, -Math.sign(hz) * 0.018]} rotation={[Math.PI / 2, 0, 0]}>
+                          <cylinderGeometry args={[0.008, 0.008, 0.036, 8]} />
+                          <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
+                        </mesh>
+                      </group>
+                    ))}
+                  </group>
                 )}
-                <mesh position={[width - frameT * 2 - 0.09, -0.08, 0.04]}>
-                  <boxGeometry args={[0.12, 0.024, 0.04]} />
-                  <meshStandardMaterial
-                    color={op.type === 'door-steel' ? '#d4af37' : '#cbd5e1'}
-                    metalness={0.85}
-                    roughness={0.2}
+              </group>
+            ) : (
+              <group>
+                {/* Protruding stone windowsill */}
+                <mesh position={[0, -opH / 2 + 0.025, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[op.width + 0.12, 0.055, frameDepth + 0.08]} />
+                  <meshStandardMaterial color="#d8d4cc" roughness={0.5} />
+                </mesh>
+
+                {/* Inner sash mullions (vertical + horizontal dividers) */}
+                <mesh position={[0, 0, 0]}>
+                  <boxGeometry args={[0.036, opH - 0.08, 0.05]} />
+                  <meshStandardMaterial color={frameColor} metalness={0.68} roughness={0.3} />
+                </mesh>
+                {op.width > 1.5 && (
+                  <>
+                    <mesh position={[-op.width * 0.25, 0, 0]}>
+                      <boxGeometry args={[0.028, opH - 0.08, 0.045]} />
+                      <meshStandardMaterial color={frameColor} metalness={0.68} roughness={0.3} />
+                    </mesh>
+                    <mesh position={[op.width * 0.25, 0, 0]}>
+                      <boxGeometry args={[0.028, opH - 0.08, 0.045]} />
+                      <meshStandardMaterial color={frameColor} metalness={0.68} roughness={0.3} />
+                    </mesh>
+                  </>
+                )}
+                <mesh position={[0, opH * 0.22, 0]}>
+                  <boxGeometry args={[op.width - 0.08, 0.028, 0.045]} />
+                  <meshStandardMaterial color={frameColor} metalness={0.68} roughness={0.3} />
+                </mesh>
+
+                {/* High-reflection architectural glass */}
+                <mesh position={[0, 0, 0]}>
+                  <boxGeometry args={[op.width - 0.1, opH - 0.1, 0.016]} />
+                  <meshPhysicalMaterial
+                    color={isEvening ? '#fde68a' : '#a7cbe0'}
+                    emissive={isEvening ? '#f59e0b' : '#000000'}
+                    emissiveIntensity={isEvening ? 0.22 : 0}
+                    transparent
+                    opacity={isEvening ? 0.58 : 0.42}
+                    roughness={0.04}
+                    metalness={0.22}
+                    clearcoat={1}
+                    clearcoatRoughness={0.05}
+                    envMapIntensity={2.0}
                   />
                 </mesh>
+
+                {/* Soft pleated interior fabric curtains on left & right edges */}
+                {!isGhost && (
+                  <>
+                    <mesh position={[-op.width * 0.36, 0, -thickness * 0.42]}>
+                      <boxGeometry args={[op.width * 0.2, opH - 0.08, 0.025]} />
+                      <meshStandardMaterial
+                        map={curtainPbr.map}
+                        normalMap={curtainPbr.normalMap}
+                        color="#f5f0e8"
+                        roughness={0.92}
+                        transparent
+                        opacity={0.82}
+                      />
+                    </mesh>
+                    <mesh position={[op.width * 0.36, 0, -thickness * 0.42]}>
+                      <boxGeometry args={[op.width * 0.2, opH - 0.08, 0.025]} />
+                      <meshStandardMaterial
+                        map={curtainPbr.map}
+                        normalMap={curtainPbr.normalMap}
+                        color="#f5f0e8"
+                        roughness={0.92}
+                        transparent
+                        opacity={0.82}
+                      />
+                    </mesh>
+                  </>
+                )}
               </group>
             )}
           </group>

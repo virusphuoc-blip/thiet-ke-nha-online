@@ -1,383 +1,264 @@
 import * as THREE from 'three';
+import {
+  FLOOR_MATERIALS,
+  FLOOR_TILE_SIZES,
+  type FloorLayPattern,
+  type FloorTileSize,
+} from '../../constants/app';
 import type { FloorMaterialId, RoofType } from '../../types/floorplan';
 
-const textureCache = new Map<string, THREE.CanvasTexture>();
-
-function createCanvas(size = 512): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  return [canvas, ctx];
+export interface PbrTextureSet {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
 }
 
-function finalizeTexture(
-  canvas: HTMLCanvasElement,
-  repeatX = 1,
-  repeatY = 1,
-  isColor = true,
-): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
+const loader = new THREE.TextureLoader();
+const pbrSetCache = new Map<string, PbrTextureSet>();
+const canvasTexCache = new Map<string, THREE.CanvasTexture>();
+
+function loadTextureWithRepeat(
+  url: string,
+  rx: number,
+  ry: number,
+  isColor: boolean,
+): THREE.Texture {
+  const tex = loader.load(url);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
+  tex.repeat.set(rx, ry);
+  tex.anisotropy = 16;
   if (isColor) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
-  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Load a real photographic CC0 PBR texture set (Poly Haven) from /assets/textures/.
+ * Diffuse + Normal + Roughness are all real photographed PBR maps.
+ */
+export function getPbrTextureSet(
+  textureKey: string,
+  repeatX = 1,
+  repeatY = 1,
+): PbrTextureSet {
+  const rx = Number(repeatX.toFixed(2));
+  const ry = Number(repeatY.toFixed(2));
+  const cacheKey = `${textureKey}:${rx}x${ry}`;
+  const cached = pbrSetCache.get(cacheKey);
+  if (cached) return cached;
+
+  const set: PbrTextureSet = {
+    map: loadTextureWithRepeat(`/assets/textures/${textureKey}_diff.jpg`, rx, ry, true),
+    normalMap: loadTextureWithRepeat(`/assets/textures/${textureKey}_nor.jpg`, rx, ry, false),
+    roughnessMap: loadTextureWithRepeat(`/assets/textures/${textureKey}_rough.jpg`, rx, ry, false),
+  };
+  pbrSetCache.set(cacheKey, set);
+  return set;
+}
+
+export function getFloorPbrSet(
+  materialId: FloorMaterialId,
+  tileSize: FloorTileSize = '60x60',
+  layPattern: FloorLayPattern = 'straight',
+): PbrTextureSet {
+  const meta = FLOOR_MATERIALS.find((m) => m.id === materialId) ?? FLOOR_MATERIALS[0];
+  let texKey = meta.textureKey;
+  if (meta.group === 'wood' && layPattern === 'herringbone') {
+    texKey = 'wood-herringbone';
+  }
+  const sizeMeta = FLOOR_TILE_SIZES.find((s) => s.id === tileSize) ?? FLOOR_TILE_SIZES[0];
+  const baseRepeat = 0.55 * meta.tileScale * (meta.group === 'tile' ? sizeMeta.repeatFactor : 1);
+  const rx = tileSize === '30x60' && meta.group === 'tile' ? baseRepeat * 1.35 : baseRepeat;
+  const ry = layPattern === 'staggered' ? baseRepeat * 1.15 : baseRepeat;
+  return getPbrTextureSet(texKey, rx, ry);
+}
+
+export function getFloorTexture(materialId: FloorMaterialId): THREE.Texture {
+  return getFloorPbrSet(materialId).map;
+}
+
+export function getWallPlasterSet(repeatX = 0.35, repeatY = 0.35): PbrTextureSet {
+  return getPbrTextureSet('wall-plaster', repeatX, repeatY);
+}
+
+export function getWallStoneSet(repeatX = 0.45, repeatY = 0.45): PbrTextureSet {
+  return getPbrTextureSet('wall-stone', repeatX, repeatY);
+}
+
+export function getStuccoBumpTexture(): THREE.Texture {
+  return getWallPlasterSet(0.35, 0.35).normalMap;
+}
+
+export function getRoofPbrSet(roofType: RoofType, repeatX = 3.5, repeatY = 2.5): PbrTextureSet {
+  if (roofType === 'metal') {
+    return getPbrTextureSet('roof-metal', repeatX, repeatY);
+  }
+  if (roofType === 'flat') {
+    return getPbrTextureSet('tile-concrete', repeatX * 0.6, repeatY * 0.6);
+  }
+  return getPbrTextureSet('roof-tile', repeatX, repeatY);
+}
+
+export function getRoofTexture(roofType: RoofType): THREE.Texture {
+  return getRoofPbrSet(roofType).map;
+}
+
+export function getFabricPbrSet(repeatX = 2.4, repeatY = 2.4): PbrTextureSet {
+  return getPbrTextureSet('fabric', repeatX, repeatY);
+}
+
+export function getAsphaltPbrSet(repeatX = 6, repeatY = 2): PbrTextureSet {
+  return getPbrTextureSet('asphalt', repeatX, repeatY);
+}
+
+export function getGrassPbrSet(repeatX = 6, repeatY = 6): PbrTextureSet {
+  return getPbrTextureSet('grass', repeatX, repeatY);
+}
+
+export function getStonePaverPbrSet(repeatX = 4, repeatY = 4): PbrTextureSet {
+  return getPbrTextureSet('stone-paver', repeatX, repeatY);
+}
+
+/** Realistic 4K-style architectural photograph texture for Smart TV screens */
+export function getTvScreenTexture(): THREE.CanvasTexture {
+  const key = 'tv-screen-4k';
+  const cached = canvasTexCache.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 288;
+  const ctx = canvas.getContext('2d')!;
+
+  // Scenic mountain sunset wallpaper
+  const sky = ctx.createLinearGradient(0, 0, 0, 200);
+  sky.addColorStop(0, '#0f294a');
+  sky.addColorStop(0.5, '#3b6ea5');
+  sky.addColorStop(0.85, '#f29f6d');
+  sky.addColorStop(1, '#fde68a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 512, 288);
+
+  // Sun reflection
+  ctx.fillStyle = 'rgba(255,244,214,0.85)';
+  ctx.beginPath();
+  ctx.arc(360, 145, 26, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mountain silhouettes
+  ctx.fillStyle = '#1d3557';
+  ctx.beginPath();
+  ctx.moveTo(0, 210);
+  ctx.lineTo(95, 130);
+  ctx.lineTo(185, 180);
+  ctx.lineTo(295, 118);
+  ctx.lineTo(410, 175);
+  ctx.lineTo(512, 140);
+  ctx.lineTo(512, 288);
+  ctx.lineTo(0, 288);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lake foreground
+  const lake = ctx.createLinearGradient(0, 200, 0, 288);
+  lake.addColorStop(0, '#1e3a5f');
+  lake.addColorStop(1, '#0b192c');
+  ctx.fillStyle = lake;
+  ctx.fillRect(0, 205, 512, 83);
+
+  // Shimmering reflection on lake
+  ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+  for (let i = 0; i < 8; i++) {
+    ctx.fillRect(336 + i * 2, 212 + i * 8, 48 - i * 4, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+  canvasTexCache.set(key, tex);
   return tex;
 }
 
-function generateWoodTexture(baseHex: string, grainHex: string, darkHex: string): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
+/** Realistic framed architectural painting canvas */
+export function getPaintingTexture(): THREE.CanvasTexture {
+  const key = 'painting-art-01';
+  const cached = canvasTexCache.get(key);
+  if (cached) return cached;
 
-  const plankRows = 8;
-  const plankH = 512 / plankRows;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
 
-  for (let row = 0; row < plankRows; row++) {
-    const y = row * plankH;
-    const offset = ((row * 173) % 410) + 40;
+  const bg = ctx.createLinearGradient(0, 0, 256, 192);
+  bg.addColorStop(0, '#efe8dc');
+  bg.addColorStop(1, '#d9cbb6');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 192);
 
-    // Natural wood tone variation per board
-    const shade = ((row * 41) % 16) - 8;
-    ctx.fillStyle = shade >= 0 ? `rgba(255,255,255,${shade / 240})` : `rgba(0,0,0,${-shade / 240})`;
-    ctx.fillRect(0, y, 512, plankH);
+  // Abstract warm terracotta & sage minimalist architectural art
+  ctx.fillStyle = '#b96d4b';
+  ctx.beginPath();
+  ctx.arc(165, 72, 42, 0, Math.PI * 2);
+  ctx.fill();
 
-    // Fine organic wood fibers
-    ctx.strokeStyle = grainHex;
-    ctx.globalAlpha = 0.26;
-    ctx.lineWidth = 1.1;
-    for (let g = 0; g < 14; g++) {
-      const gy = y + (g + 0.5) * (plankH / 14);
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      for (let x = 0; x <= 512; x += 32) {
-        ctx.lineTo(x, gy + Math.sin((x + row * 85) * 0.02 + g * 0.7) * 2.1);
-      }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+  ctx.fillStyle = '#334e58';
+  ctx.beginPath();
+  ctx.moveTo(20, 170);
+  ctx.quadraticCurveTo(95, 78, 175, 170);
+  ctx.closePath();
+  ctx.fill();
 
-    // Subtle beveled plank seam
-    ctx.strokeStyle = darkHex;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(512, y);
-    ctx.stroke();
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(55, 155);
+  ctx.bezierCurveTo(95, 95, 145, 120, 215, 65);
+  ctx.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(offset % 512, y);
-    ctx.lineTo(offset % 512, y + plankH);
-    ctx.stroke();
-  }
-
-  return finalizeTexture(canvas, 0.65, 0.65);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  canvasTexCache.set(key, tex);
+  return tex;
 }
 
-function generateTileTexture(
-  baseHex: string,
-  groutHex: string,
-  gridCount = 4,
-  speckle = false,
-): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
+/** Shimmering caustic water texture for swimming pool and koi pond */
+export function getPoolWaterTexture(): THREE.CanvasTexture {
+  const key = 'pool-water-caustics';
+  const cached = canvasTexCache.get(key);
+  if (cached) return cached;
 
-  const cell = 512 / gridCount;
-  for (let r = 0; r < gridCount; r++) {
-    for (let c = 0; c < gridCount; c++) {
-      const tint = ((r * 7 + c * 13) % 7) - 3;
-      ctx.fillStyle = tint >= 0 ? `rgba(255,255,255,${tint / 280})` : `rgba(0,0,0,${-tint / 280})`;
-      ctx.fillRect(c * cell, r * cell, cell, cell);
-    }
-  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
 
-  if (speckle) {
-    for (let i = 0; i < 1200; i++) {
-      const sx = (i * 197 + 17) % 512;
-      const sy = (i * 311 + 53) % 512;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)';
-      ctx.fillRect(sx, sy, 2, 2);
-    }
-  }
-
-  ctx.strokeStyle = groutHex;
-  ctx.lineWidth = 2.5;
-  for (let i = 0; i <= gridCount; i++) {
-    const pos = i * cell;
-    ctx.beginPath();
-    ctx.moveTo(pos, 0);
-    ctx.lineTo(pos, 512);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, pos);
-    ctx.lineTo(512, pos);
-    ctx.stroke();
-  }
-
-  return finalizeTexture(canvas, 0.8, 0.8);
-}
-
-function generateMarbleTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = '#f0ede8';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Soft cloudy depth patches
-  for (let i = 0; i < 18; i++) {
-    const x = (i * 137) % 512;
-    const y = (i * 223) % 512;
-    const grad = ctx.createRadialGradient(x, y, 8, x, y, 110);
-    grad.addColorStop(0, 'rgba(180, 174, 165, 0.14)');
-    grad.addColorStop(1, 'rgba(240, 237, 232, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 512);
-  }
-
-  // Delicate organic Carrara marble veins
-  for (let v = 0; v < 12; v++) {
-    ctx.strokeStyle = v % 3 === 0 ? 'rgba(130, 138, 148, 0.22)' : 'rgba(165, 158, 148, 0.16)';
-    ctx.lineWidth = 0.8 + (v % 3) * 0.7;
-    ctx.beginPath();
-    let y = (v * 53) % 512;
-    ctx.moveTo(0, y);
-    for (let x = 0; x <= 512; x += 24) {
-      y += Math.sin(x * 0.018 + v * 1.7) * 9 + Math.cos(x * 0.045 + v) * 3;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  // Subtle large-format 80x80cm slab grout
-  ctx.strokeStyle = 'rgba(190, 185, 178, 0.45)';
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(0, 0, 256, 256);
-  ctx.strokeRect(256, 0, 256, 256);
-  ctx.strokeRect(0, 256, 256, 256);
-  ctx.strokeRect(256, 256, 256, 256);
-
-  return finalizeTexture(canvas, 0.58, 0.58);
-}
-
-function generateStonePaverTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = '#9ea4ab';
-  ctx.fillRect(0, 0, 512, 512);
-
-  const rows = 4;
-  const cols = 4;
-  const cw = 512 / cols;
-  const ch = 512 / rows;
-
-  for (let r = 0; r < rows; r++) {
-    const shift = (r % 2) * (cw / 2);
-    for (let c = -1; c <= cols; c++) {
-      const x = c * cw + shift;
-      const y = r * ch;
-      const tone = 148 + ((r * 19 + c * 29 + 100) % 24) - 12;
-      ctx.fillStyle = `rgb(${tone}, ${tone + 2}, ${tone + 4})`;
-      ctx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-    }
-  }
-
-  // Granite mineral speckles
-  for (let i = 0; i < 2200; i++) {
-    const sx = (i * 157 + 13) % 512;
-    const sy = (i * 263 + 41) % 512;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(30,41,59,0.12)';
-    ctx.fillRect(sx, sy, 2, 2);
-  }
-
-  return finalizeTexture(canvas, 0.65, 0.65);
-}
-
-function generateCarpetTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(256);
-  ctx.fillStyle = '#c5c9cf';
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#0ea5e9');
+  grad.addColorStop(0.5, '#22d3ee');
+  grad.addColorStop(1, '#0284c7');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let y = 0; y < 256; y += 3) {
-    for (let x = 0; x < 256; x += 3) {
-      const dark = (x + y) % 6 === 0;
-      ctx.fillStyle = dark ? 'rgba(71, 85, 105, 0.12)' : 'rgba(255, 255, 255, 0.12)';
-      ctx.fillRect(x, y, 2, 2);
-    }
-  }
-  return finalizeTexture(canvas, 1.5, 1.5);
-}
-
-function generateGrassTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = '#628a4d';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle organic lawn color patches (no cartoon bright neon green)
+  ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+  ctx.lineWidth = 2;
   for (let i = 0; i < 24; i++) {
-    const x = (i * 149) % 512;
-    const y = (i * 211) % 512;
-    const g = ctx.createRadialGradient(x, y, 5, x, y, 85);
-    g.addColorStop(0, i % 2 === 0 ? 'rgba(116, 152, 86, 0.25)' : 'rgba(66, 98, 52, 0.22)');
-    g.addColorStop(1, 'rgba(98, 138, 77, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 512);
+    const cx = (i * 53) % 256;
+    const cy = (i * 89) % 256;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 24 + (i % 14), 12 + (i % 9), (i * 0.5) % Math.PI, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
-  for (let i = 0; i < 3800; i++) {
-    const x = (i * 73 + 11) % 512;
-    const y = (i * 149 + 29) % 512;
-    ctx.fillStyle =
-      i % 3 === 0 ? 'rgba(74, 112, 56, 0.55)' : i % 3 === 1 ? 'rgba(128, 162, 96, 0.45)' : 'rgba(58, 88, 45, 0.45)';
-    ctx.fillRect(x, y, 1.5, 5);
-  }
-  return finalizeTexture(canvas, 0.45, 0.45);
-}
-
-export function getFloorTexture(materialId: FloorMaterialId): THREE.CanvasTexture {
-  const cached = textureCache.get(`floor:${materialId}`);
-  if (cached) return cached;
-
-  let tex: THREE.CanvasTexture;
-  switch (materialId) {
-    case 'wood-oak':
-      tex = generateWoodTexture('#cfa677', '#9e7244', '#7f572f');
-      break;
-    case 'wood-walnut':
-      tex = generateWoodTexture('#6d4a31', '#4a2e1b', '#351f10');
-      break;
-    case 'tile-white':
-      tex = generateTileTexture('#f1f3f5', '#cfd6de', 4, false);
-      break;
-    case 'tile-concrete':
-      tex = generateTileTexture('#b4bac2', '#89919b', 3, true);
-      break;
-    case 'tile-marble':
-      tex = generateMarbleTexture();
-      break;
-    case 'carpet-grey':
-      tex = generateCarpetTexture();
-      break;
-    case 'stone-paver':
-      tex = generateStonePaverTexture();
-      break;
-    case 'grass':
-      tex = generateGrassTexture();
-      break;
-  }
-
-  textureCache.set(`floor:${materialId}`, tex);
-  return tex;
-}
-
-/** Subtle architectural plaster/stucco bump map so painted walls look like real masonry */
-export function getStuccoBumpTexture(): THREE.CanvasTexture {
-  const key = 'stucco:bump';
-  const cached = textureCache.get(key);
-  if (cached) return cached;
-
-  const [canvas, ctx] = createCanvas(256);
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, 256, 256);
-
-  for (let i = 0; i < 4500; i++) {
-    const x = (i * 97 + 13) % 256;
-    const y = (i * 193 + 37) % 256;
-    const v = 110 + ((i * 43) % 36);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  const tex = finalizeTexture(canvas, 2.5, 2.5, false);
-  textureCache.set(key, tex);
-  return tex;
-}
-
-/** Procedural PBR roof tile / corrugated sheet / concrete roof texture */
-export function getRoofTexture(roofType: RoofType, baseHex: string): THREE.CanvasTexture {
-  const key = `roof:${roofType}:${baseHex}`;
-  const cached = textureCache.get(key);
-  if (cached) return cached;
-
-  const [canvas, ctx] = createCanvas(512);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  if (roofType === 'thai' || roofType === 'japanese' || roofType === 'mansard') {
-    // Overlapping ceramic/clay architectural roof tiles
-    const rows = 10;
-    const cols = 12;
-    const rh = 512 / rows;
-    const cw = 512 / cols;
-
-    for (let r = 0; r < rows; r++) {
-      const y = r * rh;
-      // Row shadow beneath overlapping tiles
-      const grad = ctx.createLinearGradient(0, y, 0, y + rh);
-      grad.addColorStop(0, 'rgba(0,0,0,0.28)');
-      grad.addColorStop(0.25, 'rgba(255,255,255,0.08)');
-      grad.addColorStop(0.85, 'rgba(0,0,0,0.06)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.24)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, y, 512, rh);
-
-      for (let c = 0; c < cols; c++) {
-        const x = c * cw;
-        const tileShade = ((r * 11 + c * 17) % 9) - 4;
-        ctx.fillStyle =
-          tileShade >= 0
-            ? `rgba(255,255,255,${tileShade / 180})`
-            : `rgba(0,0,0,${-tileShade / 180})`;
-        ctx.fillRect(x, y, cw, rh);
-
-        // Vertical rib highlight/shadow
-        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + rh);
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x + cw * 0.45, y);
-        ctx.lineTo(x + cw * 0.45, y + rh);
-        ctx.stroke();
-      }
-    }
-  } else if (roofType === 'metal') {
-    // Corrugated insulated steel roofing ribs
-    for (let x = 0; x < 512; x += 24) {
-      const grad = ctx.createLinearGradient(x, 0, x + 24, 0);
-      grad.addColorStop(0, 'rgba(0,0,0,0.22)');
-      grad.addColorStop(0.4, 'rgba(255,255,255,0.18)');
-      grad.addColorStop(0.8, 'rgba(0,0,0,0.12)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.24)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, 0, 24, 512);
-    }
-  } else {
-    // Clean matte waterproof architectural concrete deck with subtle joint lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= 4; i++) {
-      const p = i * 128;
-      ctx.beginPath();
-      ctx.moveTo(p, 0);
-      ctx.lineTo(p, 512);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, p);
-      ctx.lineTo(512, p);
-      ctx.stroke();
-    }
-  }
-
-  const tex = finalizeTexture(canvas, 3.2, 3.2);
-  textureCache.set(key, tex);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  canvasTexCache.set(key, tex);
   return tex;
 }

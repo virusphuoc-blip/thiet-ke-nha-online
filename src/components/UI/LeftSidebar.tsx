@@ -17,15 +17,22 @@ import {
   SquareSplitHorizontal,
 } from 'lucide-react';
 import {
+  FLOOR_LAY_PATTERNS,
+  FLOOR_MATERIALS,
+  FLOOR_MATERIAL_GROUPS,
+  FLOOR_TILE_SIZES,
   GATE_COLORS,
   GATE_STYLES,
   ROOF_COLORS,
   ROOF_STYLES,
   WALL_COLOR_SWATCHES,
+  type FloorLayPattern,
+  type FloorMaterialGroup,
+  type FloorTileSize,
 } from '../../constants/app';
 import { FURNITURE_CATALOG, FURNITURE_CATEGORIES } from '../../data/furnitureCatalog';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
-import type { FurnitureCategory, ToolType } from '../../types/floorplan';
+import type { FloorMaterialId, FurnitureCategory, ToolType } from '../../types/floorplan';
 import { formatArea, getPlanBounds, polygonArea, totalFloorArea } from '../../utils/geometry';
 
 type SidebarTab = 'build' | 'furniture' | 'exterior' | 'rooms';
@@ -51,6 +58,9 @@ export const LeftSidebar: React.FC = () => {
   const [category, setCategory] = useState<FurnitureCategory | 'all'>('all');
   const [search, setSearch] = useState('');
   const [paintSide, setPaintSide] = useState<'exterior' | 'interior'>('exterior');
+  const [floorGroup, setFloorGroup] = useState<FloorMaterialGroup>('tile');
+  const [floorTileSize, setFloorTileSize] = useState<FloorTileSize>('60x60');
+  const [floorLayPattern, setFloorLayPattern] = useState<FloorLayPattern>('straight');
 
   const project = useFloorPlanStore((s) => s.project);
   const activeTool = useFloorPlanStore((s) => s.activeTool);
@@ -69,6 +79,8 @@ export const LeftSidebar: React.FC = () => {
   const addFurniture = useFloorPlanStore((s) => s.addFurniture);
   const updateSpecs = useFloorPlanStore((s) => s.updateSpecs);
   const applyPaintToAllWalls = useFloorPlanStore((s) => s.applyPaintToAllWalls);
+  const applyFloorToAllRooms = useFloorPlanStore((s) => s.applyFloorToAllRooms);
+  const updateRoom = useFloorPlanStore((s) => s.updateRoom);
   const showToast = useFloorPlanStore((s) => s.showToast);
 
   const filteredCatalog = useMemo(() => {
@@ -186,11 +198,145 @@ export const LeftSidebar: React.FC = () => {
             </div>
           </div>
 
-          {/* 6 Gate Styles */}
+          {/* v4 Extended Exterior: Pool, Garage, Canopy, Rooftop, Skylight */}
+          <div className="border-t border-slate-100 pt-3">
+            <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+              Ngoại thất mở rộng (v4)
+            </h3>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              {(
+                [
+                  { key: 'hasPool', label: 'Hồ bơi sân vườn' },
+                  { key: 'hasGarage', label: 'Gara / Nhà xe' },
+                  { key: 'hasPatioCanopy', label: 'Mái che sân' },
+                  { key: 'hasRooftopTerrace', label: 'Sân thượng' },
+                  { key: 'hasSkylight', label: 'Giếng trời kính' },
+                ] as const
+              ).map((opt) => {
+                const enabled = Boolean(project.specs[opt.key]);
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => updateSpecs({ [opt.key]: !enabled })}
+                    className={`rounded-lg border px-2 py-1.5 text-left font-semibold transition ${
+                      enabled
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {enabled ? '✓ ' : '+ '}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* v4 Floor Materials Library (4 groups, tile size, wood pattern, apply whole house / selected room / yard) */}
+          <div className="border-t border-slate-100 pt-3">
+            <div className="mb-1.5 flex items-center justify-between">
+              <h3 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                Vật liệu sàn nhà (PBR)
+              </h3>
+              <span className="text-[10px] font-medium text-emerald-700">
+                {selection?.type === 'room' ? 'Phòng đang chọn' : 'Cả nhà'}
+              </span>
+            </div>
+            <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold">
+              {FLOOR_MATERIAL_GROUPS.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setFloorGroup(g.id)}
+                  className={`rounded-md py-1 transition ${
+                    floorGroup === g.id ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  {g.name}
+                </button>
+              ))}
+            </div>
+            {floorGroup === 'tile' && (
+              <div className="mb-2 flex items-center gap-1">
+                {FLOOR_TILE_SIZES.map((sz) => (
+                  <button
+                    key={sz.id}
+                    type="button"
+                    onClick={() => setFloorTileSize(sz.id)}
+                    className={`flex-1 rounded border py-1 text-[10px] font-semibold ${
+                      floorTileSize === sz.id
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {sz.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {floorGroup === 'wood' && (
+              <div className="mb-2 flex items-center gap-1">
+                {FLOOR_LAY_PATTERNS.map((pat) => (
+                  <button
+                    key={pat.id}
+                    type="button"
+                    onClick={() => setFloorLayPattern(pat.id)}
+                    className={`flex-1 rounded border py-1 text-[10px] font-semibold ${
+                      floorLayPattern === pat.id
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {pat.id === 'herringbone' ? 'Xương cá' : pat.id === 'staggered' ? 'So le' : 'Thẳng'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              {FLOOR_MATERIALS.filter((m) => m.group === floorGroup).map((mat) => (
+                <button
+                  key={mat.id}
+                  type="button"
+                  onClick={() => {
+                    if (floorGroup === 'outdoor') {
+                      updateSpecs({ yardMaterial: mat.id as FloorMaterialId });
+                      showToast(`Đã đổi vật liệu sân thành "${mat.name}"`, 'success');
+                    } else if (selection?.type === 'room') {
+                      updateRoom(selection.id, {
+                        floorMaterial: mat.id as FloorMaterialId,
+                        floorTileSize,
+                        floorLayPattern,
+                      });
+                      showToast(`Đã lát "${mat.name}" cho phòng đang chọn`, 'success');
+                    } else {
+                      applyFloorToAllRooms(mat.id as FloorMaterialId, floorTileSize, floorLayPattern);
+                    }
+                  }}
+                  className="flex flex-col rounded-lg border border-slate-200 bg-white p-1.5 text-left transition hover:border-indigo-400 hover:bg-indigo-50/40"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="h-4 w-4 shrink-0 rounded border border-black/15"
+                      style={{ backgroundColor: mat.previewColor }}
+                    />
+                    <span className="truncate text-[10px] font-semibold text-slate-800">
+                      {mat.name}
+                    </span>
+                  </div>
+                  <span className="mt-0.5 text-[9px] text-slate-400">
+                    {(mat.pricePerM2 / 1000).toLocaleString('vi-VN')}k / m²
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 8 Gate Styles */}
           <div className="border-t border-slate-100 pt-3">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-                Mẫu cổng & Tường rào (6 mẫu)
+                Mẫu cổng & Tường rào ({GATE_STYLES.length} mẫu)
               </h3>
               <label className="flex cursor-pointer items-center gap-1 text-[11px] font-medium text-slate-600">
                 <input

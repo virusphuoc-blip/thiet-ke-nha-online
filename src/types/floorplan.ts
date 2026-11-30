@@ -1,10 +1,15 @@
 import type {
+  CEILING_TYPES,
+  FloorLayPattern,
   FloorMaterialOption,
+  FloorTileSize,
   GATE_STYLES,
   HOUSE_STYLES,
   ORIENTATIONS,
+  RAILING_STYLES,
   ROOF_STYLES,
   ROOM_FUNCTIONS,
+  STAIR_TYPES,
 } from '../constants/app';
 
 export interface Point2D {
@@ -57,6 +62,9 @@ export type GateType = (typeof GATE_STYLES)[number]['id'];
 export type HouseStyle = (typeof HOUSE_STYLES)[number]['id'];
 export type RoomFunction = (typeof ROOM_FUNCTIONS)[number]['id'];
 export type Orientation = (typeof ORIENTATIONS)[number];
+export type StairType = (typeof STAIR_TYPES)[number]['id'];
+export type RailingStyle = (typeof RAILING_STYLES)[number]['id'];
+export type CeilingType = (typeof CEILING_TYPES)[number]['id'];
 
 export interface Room {
   id: string;
@@ -64,6 +72,12 @@ export interface Room {
   functionType?: RoomFunction;
   points: Point2D[];
   floorMaterial: FloorMaterialId;
+  /** Tile size for tile floors (60x60, 80x80, 30x60) */
+  floorTileSize?: FloorTileSize;
+  /** Laying pattern for wood floors (straight, herringbone, staggered) */
+  floorLayPattern?: FloorLayPattern;
+  /** Optional color tint for floor */
+  floorTint?: string;
   /** Optional custom interior wall accent color for this room */
   wallColor?: string;
 }
@@ -74,7 +88,9 @@ export type FurnitureCategory =
   | 'kitchen'
   | 'bathroom'
   | 'office'
-  | 'outdoor';
+  | 'appliances'
+  | 'outdoor'
+  | 'vehicles';
 
 export interface FurnitureVariant {
   label: string;
@@ -94,6 +110,8 @@ export interface FurnitureCatalogItem {
   variants: FurnitureVariant[];
   estimatedPriceVnd: number;
   description: string;
+  /** Optional CC0 glTF model path under /assets/models/ */
+  gltfPath?: string;
 }
 
 export interface FurnitureItem {
@@ -130,6 +148,17 @@ export interface HouseSpecs {
   gateColor: string;
   hasFence: boolean;
   fenceColor: string;
+  // v4 extended exterior, stairs, ceiling & yard materials
+  yardMaterial?: FloorMaterialId;
+  hasGarage?: boolean;
+  hasPatioCanopy?: boolean;
+  hasPool?: boolean;
+  hasRooftopTerrace?: boolean;
+  hasSkylight?: boolean;
+  stairType?: StairType;
+  railingStyle?: RailingStyle;
+  ceilingType?: CeilingType;
+  hasCeilingLights?: boolean;
 }
 
 export type CostTier = 'economy' | 'standard' | 'premium';
@@ -138,6 +167,17 @@ export interface CostSettings {
   tier: CostTier;
   roughUnitPrice: number;
   finishingUnitPrice: number;
+}
+
+export interface ProjectVersion {
+  id: string;
+  label: string;
+  createdAt: string;
+  totalCost: number;
+  totalFloorArea: number;
+  floors: number;
+  furnitureCount: number;
+  snapshot: Omit<ProjectData, 'versions'>;
 }
 
 export interface ProjectData {
@@ -151,6 +191,7 @@ export interface ProjectData {
   openings: Opening[];
   rooms: Room[];
   furniture: FurnitureItem[];
+  versions?: ProjectVersion[];
 }
 
 export interface SavedProjectEntry {
