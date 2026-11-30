@@ -506,30 +506,81 @@ export const Furniture3D: React.FC<Furniture3DProps> = ({
           </group>
         );
 
-      case 'fridge':
+      case 'fridge': {
+        const doorW = (w - 0.04) / 2;
+        const upperH = h * 0.62;
+        const lowerH = h * 0.31;
         return (
           <group>
-            <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-              <boxGeometry args={[w, h, d]} />
-              <meshStandardMaterial color={color} metalness={0.68} roughness={0.26} />
+            {/* Main insulated cabinet body */}
+            <mesh position={[0, h / 2 + 0.02, -0.025]} castShadow receiveShadow>
+              <boxGeometry args={[w - 0.01, h - 0.04, d - 0.05]} />
+              <meshStandardMaterial color="#272d36" metalness={0.55} roughness={0.42} />
             </mesh>
-            {/* Side-by-side door seam + stainless handles + water dispenser */}
-            <mesh position={[0, h / 2, d / 2 + 0.005]}>
-              <boxGeometry args={[0.015, h - 0.04, 0.01]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.8} />
-            </mesh>
-            {[-0.07, 0.07].map((hx, i) => (
-              <mesh key={i} position={[hx, h * 0.56, d / 2 + 0.025]} castShadow>
-                <boxGeometry args={[0.022, 0.62, 0.032]} />
-                <meshStandardMaterial color={secondaryColor} metalness={0.92} roughness={0.18} />
+            {/* Twin French upper doors with brushed metal sheen */}
+            {[-1, 1].map((side) => (
+              <mesh
+                key={side}
+                position={[side * (doorW / 2 + 0.008), h - upperH / 2 - 0.02, d / 2 - 0.02]}
+                castShadow
+                receiveShadow
+              >
+                <boxGeometry args={[doorW, upperH, 0.045]} />
+                <meshStandardMaterial color={color} metalness={0.78} roughness={0.22} />
               </mesh>
             ))}
-            <mesh position={[-w * 0.25, h * 0.62, d / 2 + 0.008]}>
-              <boxGeometry args={[0.2, 0.3, 0.015]} />
-              <meshStandardMaterial color="#0f172a" roughness={0.3} metalness={0.5} />
+            {/* Bottom pull-out freezer drawer */}
+            <mesh position={[0, lowerH / 2 + 0.04, d / 2 - 0.02]} castShadow receiveShadow>
+              <boxGeometry args={[w - 0.02, lowerH, 0.045]} />
+              <meshStandardMaterial color={color} metalness={0.78} roughness={0.22} />
+            </mesh>
+            {/* Ice & Water dispenser alcove on left door + digital LED readout */}
+            <mesh position={[-w * 0.25, h * 0.65, d / 2 + 0.004]}>
+              <boxGeometry args={[0.21, 0.34, 0.016]} />
+              <meshStandardMaterial color="#111827" roughness={0.25} metalness={0.55} />
+            </mesh>
+            <mesh position={[-w * 0.25, h * 0.77, d / 2 + 0.014]}>
+              <boxGeometry args={[0.15, 0.04, 0.006]} />
+              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={0.8} />
+            </mesh>
+            <mesh position={[-w * 0.25, h * 0.51, d / 2 + 0.016]}>
+              <boxGeometry args={[0.17, 0.018, 0.032]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.18} />
+            </mesh>
+            {/* Vertical tubular brushed-chrome handles with standoffs */}
+            {[-0.055, 0.055].map((hx, i) => (
+              <group key={i} position={[hx, h * 0.67, d / 2 + 0.028]}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[0.011, 0.011, 0.64, 12]} />
+                  <meshStandardMaterial color={secondaryColor} metalness={0.94} roughness={0.14} />
+                </mesh>
+                {[-0.26, 0.26].map((sy, si) => (
+                  <mesh key={si} position={[0, sy, -0.016]} rotation={[Math.PI / 2, 0, 0]}>
+                    <cylinderGeometry args={[0.008, 0.008, 0.03, 8]} />
+                    <meshStandardMaterial color={secondaryColor} metalness={0.94} roughness={0.14} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+            {/* Horizontal freezer drawer handle */}
+            <mesh position={[0, lowerH + 0.0, d / 2 + 0.028]} rotation={[0, 0, Math.PI / 2]} castShadow>
+              <cylinderGeometry args={[0.011, 0.011, w * 0.68, 12]} />
+              <meshStandardMaterial color={secondaryColor} metalness={0.94} roughness={0.14} />
+            </mesh>
+            {/* Top hinge covers & bottom plinth */}
+            {[-w * 0.42, w * 0.42].map((hx, i) => (
+              <mesh key={i} position={[hx, h - 0.005, d / 2 - 0.04]}>
+                <boxGeometry args={[0.06, 0.025, 0.08]} />
+                <meshStandardMaterial color="#1f2937" roughness={0.4} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.02, 0]}>
+              <boxGeometry args={[w - 0.04, 0.04, d - 0.06]} />
+              <meshStandardMaterial color="#111827" roughness={0.7} />
             </mesh>
           </group>
         );
+      }
 
       case 'bathtub':
         return (

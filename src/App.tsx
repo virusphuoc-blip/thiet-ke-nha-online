@@ -30,6 +30,10 @@ export const App: React.FC = () => {
   // Initialize Firebase Auth listener on mount
   useEffect(() => {
     const unsub = initAuth();
+    // Allow automated 3D thumbnail capture via window helper
+    (window as unknown as { __loadTemplate?: (id: string) => void }).__loadTemplate = (id: string) => {
+      useFloorPlanStore.getState().loadTemplate(id);
+    };
     return () => unsub();
   }, [initAuth]);
 

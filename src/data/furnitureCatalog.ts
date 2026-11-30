@@ -105,8 +105,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Đen nhám sang trọng', color: '#2b313a', secondaryColor: '#0f172a' },
     ],
     estimatedPriceVnd: 22_000_000,
-    description: 'Tủ kệ gỗ glTF kèm màn hình Smart TV 4K hiển thị hình ảnh thật',
-    gltfPath: '/assets/models/modern_wooden_cabinet/modern_wooden_cabinet.gltf',
+    description: 'Tivi 3D mô hình glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/television_02/television_02.gltf',
   },
   {
     type: 'rug',
@@ -278,8 +278,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xám hiện đại', color: '#64748b', secondaryColor: '#1e293b' },
     ],
     estimatedPriceVnd: 19_500_000,
-    description: 'Tủ gỗ mô hình 3D glTF CC0 từ Poly Haven',
-    gltfPath: '/assets/models/drawer_cabinet/drawer_cabinet.gltf',
+    description: 'Tủ quần áo gỗ 2 cánh mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/painted_wooden_cabinet_02/painted_wooden_cabinet_02.gltf',
   },
   {
     type: 'nightstand',
@@ -364,7 +364,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Đá đen + thân xám', color: '#272f3b', secondaryColor: '#94a3b8' },
     ],
     estimatedPriceVnd: 16_500_000,
-    description: 'Bàn đảo bếp mặt đá vân mây kèm 2 ghế quầy bar chân sắt',
+    description: 'Bàn đảo bếp / tủ gỗ mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/modern_wooden_cabinet/modern_wooden_cabinet.gltf',
   },
   {
     type: 'fridge',

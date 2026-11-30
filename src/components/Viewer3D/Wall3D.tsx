@@ -243,15 +243,31 @@ export const Wall3D: React.FC<Wall3DProps> = ({
                       />
                     </mesh>
 
-                    {/* Recessed decorative door panels (top & bottom) */}
-                    {[-0.42, 0.38].map((py, idx) => (
-                      <mesh key={idx} position={[op.width / 2 - 0.06, py, 0.025]}>
-                        <boxGeometry args={[op.width * 0.62, opH * 0.28, 0.01]} />
-                        <meshStandardMaterial
-                          color={op.type === 'door-steel' ? '#334155' : '#6b4528'}
-                          roughness={0.55}
-                        />
-                      </mesh>
+                    {/* 3D framed raised/recessed decorative door panels on BOTH faces */}
+                    {[-0.026, 0.026].map((fz, fi) => (
+                      <group key={fi} position={[op.width / 2 - 0.06, 0, fz]}>
+                        {[-0.44, 0.36].map((py, idx) => (
+                          <group key={idx} position={[0, py, 0]}>
+                            {/* Outer bevel molding frame */}
+                            <mesh>
+                              <boxGeometry args={[op.width * 0.68, opH * 0.31, 0.008]} />
+                              <meshStandardMaterial
+                                color={op.type === 'door-steel' ? '#1e293b' : '#5a3820'}
+                                roughness={0.48}
+                              />
+                            </mesh>
+                            {/* Inner raised wood panel */}
+                            <mesh position={[0, 0, fz > 0 ? 0.004 : -0.004]}>
+                              <boxGeometry args={[op.width * 0.56, opH * 0.24, 0.008]} />
+                              <meshStandardMaterial
+                                map={op.type === 'door-steel' ? null : woodPbr.map}
+                                color={op.type === 'door-steel' ? '#334155' : '#b88655'}
+                                roughness={0.45}
+                              />
+                            </mesh>
+                          </group>
+                        ))}
+                      </group>
                     ))}
 
                     {/* Frosted architectural glass vertical sidelight on glass-wood & double doors */}

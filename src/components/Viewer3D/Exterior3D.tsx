@@ -35,7 +35,7 @@ interface Exterior3DProps {
   lightingMood: LightingMood;
 }
 
-/** Real Poly Haven CC0 glTF/GLB architectural tree (NO green spheres!) */
+/** Real Poly Haven CC0 glTF/GLB architectural tree with lush layered foliage */
 export const RealisticTree: React.FC<{
   position: [number, number, number];
   scale?: number;
@@ -50,10 +50,20 @@ export const RealisticTree: React.FC<{
       <Suspense fallback={null}>
         <GltfModel
           path="/assets/models/tree_garden.glb"
-          targetWidth={3.1}
-          targetHeight={4.1}
-          targetDepth={3.1}
+          targetWidth={3.3}
+          targetHeight={4.3}
+          targetDepth={3.3}
         />
+        {/* Secondary rotated canopy pass for fuller natural foliage density */}
+        <group position={[0.08, 0.22, -0.06]} scale={[0.88, 0.92, 0.88]}>
+          <GltfModel
+            path="/assets/models/tree_garden.glb"
+            targetWidth={3.3}
+            targetHeight={4.3}
+            targetDepth={3.3}
+            rotationY={2.15}
+          />
+        </group>
       </Suspense>
     </group>
   );

@@ -56,40 +56,198 @@ const LIGHTING_CONFIG: Record<
 > = {
   day: {
     hdriFile: '/assets/hdri/day.hdr',
-    bg: '#87c5f5',
-    fog: '#cfe5f7',
-    ambient: 0.1,
-    sunColor: '#fff5e0',
-    sunIntensity: 3.4,
-    sunPos: [18, 22, 16],
-    hemiSky: '#b9dcff',
-    hemiGround: '#8b8170',
-    envIntensity: 0.65,
+    bg: '#4b9be5',
+    fog: '#c4def5',
+    ambient: 0.05,
+    sunColor: '#fff6e3',
+    sunIntensity: 4.5,
+    sunPos: [26, 13, 6],
+    hemiSky: '#a8d5ff',
+    hemiGround: '#7c7262',
+    envIntensity: 0.42,
   },
   sunset: {
     hdriFile: '/assets/hdri/sunset.hdr',
-    bg: '#e8b996',
-    fog: '#e5bea0',
-    ambient: 0.22,
-    sunColor: '#ff9d52',
-    sunIntensity: 2.1,
-    sunPos: [26, 9, 14],
-    hemiSky: '#f8c89c',
-    hemiGround: '#7a6250',
-    envIntensity: 0.85,
+    bg: '#e59a6e',
+    fog: '#dfb292',
+    ambient: 0.14,
+    sunColor: '#ff9647',
+    sunIntensity: 2.8,
+    sunPos: [28, 8, 14],
+    hemiSky: '#f8be8c',
+    hemiGround: '#6e5848',
+    envIntensity: 0.6,
   },
   evening: {
     hdriFile: '/assets/hdri/night.hdr',
-    bg: '#0e1726',
-    fog: '#131f33',
-    ambient: 0.16,
+    bg: '#0c1526',
+    fog: '#111d30',
+    ambient: 0.14,
     sunColor: '#8eb2e0',
-    sunIntensity: 0.45,
+    sunIntensity: 0.5,
     sunPos: [-16, 20, -14],
     hemiSky: '#1e2f4d',
     hemiGround: '#242b38',
-    envIntensity: 0.42,
+    envIntensity: 0.38,
   },
+};
+
+const skyTextureCache = new Map<LightingMood, THREE.CanvasTexture>();
+
+function getSkyDomeTexture(mood: LightingMood): THREE.CanvasTexture {
+  const cached = skyTextureCache.get(mood);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    if (mood === 'day') {
+      grad.addColorStop(0.0, '#0b479e');
+      grad.addColorStop(0.22, '#1b6fd1');
+      grad.addColorStop(0.38, '#3891e8');
+      grad.addColorStop(0.48, '#6ab6f7');
+      grad.addColorStop(0.515, '#9ed0fa');
+      grad.addColorStop(0.62, '#8fa387');
+      grad.addColorStop(1.0, '#5e6e57');
+    } else if (mood === 'sunset') {
+      grad.addColorStop(0.0, '#13204a');
+      grad.addColorStop(0.24, '#4c4678');
+      grad.addColorStop(0.39, '#c85f4b');
+      grad.addColorStop(0.48, '#f09446');
+      grad.addColorStop(0.515, '#f7c172');
+      grad.addColorStop(0.65, '#5a4d45');
+      grad.addColorStop(1.0, '#2e2723');
+    } else {
+      grad.addColorStop(0.0, '#050a18');
+      grad.addColorStop(0.35, '#0b1730');
+      grad.addColorStop(0.495, '#162847');
+      grad.addColorStop(0.55, '#101824');
+      grad.addColorStop(1.0, '#090d14');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Deterministic pseudo-random helper for crisp realistic cumulus clouds / stars
+    let seed = mood === 'day' ? 1337 : mood === 'sunset' ? 4242 : 9001;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    if (mood === 'evening') {
+      for (let i = 0; i < 650; i++) {
+        const sx = rand() * canvas.width;
+        const sy = rand() * canvas.height * 0.46;
+        const r = 0.6 + rand() * 1.5;
+        ctx.fillStyle = `rgba(235, 245, 255, ${0.35 + rand() * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Well-spaced distinct cumulus clouds leaving ~65% vivid blue sky visible between them
+      const drawCloudBank = (cx: number, cy: number, scaleX: number, scaleY: number, alpha: number) => {
+        const puffs = 11;
+        for (let p = 0; p < puffs; p++) {
+          const px = cx + (rand() - 0.5) * scaleX;
+          const py = cy + (rand() - 0.52) * scaleY * 0.72;
+          const pr = (0.28 + rand() * 0.34) * scaleY;
+          const rg = ctx.createRadialGradient(px, py - pr * 0.25, pr * 0.08, px, py, pr);
+          if (mood === 'day') {
+            rg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+            rg.addColorStop(0.6, `rgba(240, 248, 255, ${alpha * 0.82})`);
+            rg.addColorStop(1, 'rgba(180, 215, 248, 0)');
+          } else {
+            rg.addColorStop(0, `rgba(255, 218, 165, ${alpha})`);
+            rg.addColorStop(0.58, `rgba(235, 132, 92, ${alpha * 0.78})`);
+            rg.addColorStop(1, 'rgba(165, 86, 78, 0)');
+          }
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.ellipse(px, py, pr * 1.6, pr * 0.88, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+
+      // 11 distinct clouds around the 360° horizon band so both blue sky & clouds stand out clearly
+      for (let i = 0; i < 11; i++) {
+        const cx = ((i + 0.35) / 11) * canvas.width + (rand() - 0.5) * 40;
+        const cy = canvas.height * (0.37 + rand() * 0.09);
+        const sx = 85 + rand() * 65;
+        const sy = 26 + rand() * 22;
+        drawCloudBank(cx, cy, sx, sy, 0.88);
+      }
+      // Subtle sun glow on the horizon
+      const sunX = canvas.width * 0.28;
+      const sunY = canvas.height * (mood === 'day' ? 0.34 : 0.46);
+      const sunGrad = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 220);
+      sunGrad.addColorStop(0, mood === 'day' ? 'rgba(255,252,235,0.85)' : 'rgba(255,220,145,0.95)');
+      sunGrad.addColorStop(0.35, mood === 'day' ? 'rgba(255,246,210,0.28)' : 'rgba(255,152,82,0.4)');
+      sunGrad.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height * 0.55);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  skyTextureCache.set(mood, tex);
+  return tex;
+}
+
+const SkyDome: React.FC<{ mood: LightingMood }> = ({ mood }) => {
+  const texture = useMemo(() => getSkyDomeTexture(mood), [mood]);
+  return (
+    <mesh renderOrder={-1} frustumCulled={false}>
+      <sphereGeometry args={[210, 40, 24]} />
+      <meshBasicMaterial
+        map={texture}
+        side={THREE.BackSide}
+        depthWrite={false}
+        fog={false}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+};
+
+const SunLight: React.FC<{
+  centerX: number;
+  centerY: number;
+  sunPos: [number, number, number];
+  intensity: number;
+  color: string;
+  castShadow: boolean;
+}> = ({ centerX, centerY, sunPos, intensity, color, castShadow }) => {
+  const lightRef = useRef<THREE.DirectionalLight | null>(null);
+  useEffect(() => {
+    if (!lightRef.current) return;
+    lightRef.current.target.position.set(centerX, 0, centerY);
+    lightRef.current.target.updateMatrixWorld();
+  }, [centerX, centerY]);
+
+  return (
+    <directionalLight
+      ref={lightRef}
+      position={[centerX + sunPos[0], sunPos[1], centerY + sunPos[2]]}
+      intensity={intensity}
+      color={color}
+      castShadow={castShadow}
+      shadow-mapSize={[2048, 2048]}
+      shadow-camera-near={1}
+      shadow-camera-far={95}
+      shadow-camera-left={-22}
+      shadow-camera-right={22}
+      shadow-camera-top={22}
+      shadow-camera-bottom={-22}
+      shadow-bias={-0.00025}
+      shadow-normalBias={0.018}
+    />
+  );
 };
 
 export const Viewer3D: React.FC = () => {
@@ -234,39 +392,29 @@ export const Viewer3D: React.FC = () => {
         onPointerMissed={() => setSelection(null)}
       >
         <color attach="background" args={[light.bg]} />
-        <fog attach="fog" args={[light.fog, 55, 165]} />
+        <fog attach="fog" args={[light.fog, 95, 250]} />
 
-        {/* Real Poly Haven CC0 HDRI Sky & Specular Environment */}
+        {/* Visible Blue Sky + Fluffy Clouds Dome (always crisp behind roofline) */}
+        <SkyDome mood={lightingMood} />
+
+        {/* Real Poly Haven CC0 HDRI for Specular Glass / Metal / Car / Floor Reflections */}
         <Suspense fallback={null}>
           <Environment
             files={light.hdriFile}
-            background
-            backgroundRotation={[0, 1.35, 0]}
             environmentIntensity={light.envIntensity}
           />
         </Suspense>
 
-        {/* Physical Sun & Sky Lighting */}
+        {/* Physical Sun & Sky Lighting with Crisp Outdoor Architectural Shadows */}
         <ambientLight intensity={light.ambient} />
-        <hemisphereLight args={[light.hemiSky, light.hemiGround, lightingMood === 'day' ? 0.32 : 0.45]} />
-        <directionalLight
-          position={[
-            bounds.centerX + light.sunPos[0],
-            light.sunPos[1],
-            bounds.centerY + light.sunPos[2],
-          ]}
+        <hemisphereLight args={[light.hemiSky, light.hemiGround, lightingMood === 'day' ? 0.2 : 0.35]} />
+        <SunLight
+          centerX={bounds.centerX}
+          centerY={bounds.centerY}
+          sunPos={light.sunPos}
           intensity={light.sunIntensity}
           color={light.sunColor}
           castShadow={shadowsEnabled}
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-near={1}
-          shadow-camera-far={90}
-          shadow-camera-left={-22}
-          shadow-camera-right={22}
-          shadow-camera-top={22}
-          shadow-camera-bottom={-22}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.025}
         />
 
         {/* Warm interior ceiling lights in Evening mode so rooms & windows glow realistically */}
