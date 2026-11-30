@@ -1,4 +1,11 @@
-import type { FloorMaterialOption } from '../constants/app';
+import type {
+  FloorMaterialOption,
+  GATE_STYLES,
+  HOUSE_STYLES,
+  ORIENTATIONS,
+  ROOF_STYLES,
+  ROOM_FUNCTIONS,
+} from '../constants/app';
 
 export interface Point2D {
   x: number;
@@ -8,9 +15,13 @@ export interface Point2D {
 export type OpeningType =
   | 'door-single'
   | 'door-double'
+  | 'door-glass-wood'
+  | 'door-steel'
   | 'door-sliding'
+  | 'door-arch'
   | 'window-standard'
-  | 'window-wide';
+  | 'window-wide'
+  | 'window-arch';
 
 export interface Opening {
   id: string;
@@ -22,7 +33,7 @@ export interface Opening {
   width: number;
   /** Height in meters */
   height: number;
-  /** Elevation from floor in meters (0 for doors, ~0.9 for windows) */
+  /** Elevation from floor in meters (0 for doors, ~0.85 for windows) */
   sillHeight: number;
   /** Swing side flip for doors */
   flip?: boolean;
@@ -34,25 +45,42 @@ export interface Wall {
   end: Point2D;
   thickness: number;
   height: number;
+  /** Interior face paint color */
   color: string;
+  /** Exterior face paint color (defaults to color if omitted) */
+  exteriorColor?: string;
 }
 
 export type FloorMaterialId = FloorMaterialOption['id'];
+export type RoofType = (typeof ROOF_STYLES)[number]['id'];
+export type GateType = (typeof GATE_STYLES)[number]['id'];
+export type HouseStyle = (typeof HOUSE_STYLES)[number]['id'];
+export type RoomFunction = (typeof ROOM_FUNCTIONS)[number]['id'];
+export type Orientation = (typeof ORIENTATIONS)[number];
 
 export interface Room {
   id: string;
   name: string;
+  functionType?: RoomFunction;
   points: Point2D[];
   floorMaterial: FloorMaterialId;
+  /** Optional custom interior wall accent color for this room */
+  wallColor?: string;
 }
 
 export type FurnitureCategory =
-  | 'bedroom'
   | 'living'
-  | 'dining'
+  | 'bedroom'
   | 'kitchen'
   | 'bathroom'
-  | 'office';
+  | 'office'
+  | 'outdoor';
+
+export interface FurnitureVariant {
+  label: string;
+  color: string;
+  secondaryColor: string;
+}
 
 export interface FurnitureCatalogItem {
   type: string;
@@ -63,6 +91,8 @@ export interface FurnitureCatalogItem {
   height: number;
   defaultColor: string;
   secondaryColor?: string;
+  variants: FurnitureVariant[];
+  estimatedPriceVnd: number;
   description: string;
 }
 
@@ -82,10 +112,41 @@ export interface FurnitureItem {
   secondaryColor?: string;
 }
 
+export interface HouseSpecs {
+  landWidth: number;
+  landDepth: number;
+  landArea: number;
+  buildingArea: number;
+  floors: number;
+  totalFloorArea: number;
+  bedrooms: number;
+  bathrooms: number;
+  style: HouseStyle;
+  orientation: Orientation;
+  exteriorWallColor: string;
+  roofType: RoofType;
+  roofColor: string;
+  gateType: GateType;
+  gateColor: string;
+  hasFence: boolean;
+  fenceColor: string;
+}
+
+export type CostTier = 'economy' | 'standard' | 'premium';
+
+export interface CostSettings {
+  tier: CostTier;
+  roughUnitPrice: number;
+  finishingUnitPrice: number;
+}
+
 export interface ProjectData {
   id: string;
   name: string;
   updatedAt: string;
+  thumbnail?: string;
+  specs: HouseSpecs;
+  costSettings: CostSettings;
   walls: Wall[];
   openings: Opening[];
   rooms: Room[];
@@ -99,6 +160,10 @@ export interface SavedProjectEntry {
   roomCount: number;
   furnitureCount: number;
   totalArea: number;
+  floors: number;
+  style: HouseStyle;
+  thumbnail?: string;
+  source: 'local' | 'cloud';
   data: ProjectData;
 }
 

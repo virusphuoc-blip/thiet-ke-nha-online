@@ -40,26 +40,27 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   // Apply camera preset
   useEffect(() => {
     if (walkMode) return;
-    const dist = Math.max(7, span * 1.15);
-    const target = new THREE.Vector3(centerX, 0.5, centerY);
+    const dist = Math.max(10, span * 1.48);
+    const target = new THREE.Vector3(centerX, 2.1, centerY + 0.8);
     let pos: THREE.Vector3;
 
     switch (preset) {
       case 'overview':
-        pos = new THREE.Vector3(centerX + dist * 0.72, dist * 0.78, centerY + dist * 0.85);
+        pos = new THREE.Vector3(centerX - dist * 0.7, dist * 0.48, centerY + dist * 1.08);
         break;
       case 'isometric':
-        pos = new THREE.Vector3(centerX + dist * 0.9, dist * 0.9, centerY + dist * 0.9);
+        pos = new THREE.Vector3(centerX + dist * 0.95, dist * 0.78, centerY + dist * 0.95);
         break;
       case 'top':
-        pos = new THREE.Vector3(centerX, dist * 1.45, centerY + 0.01);
+        pos = new THREE.Vector3(centerX, dist * 1.5, centerY + 0.01);
+        target.set(centerX, 0.4, centerY);
         break;
       case 'front':
-        pos = new THREE.Vector3(centerX, dist * 0.34, centerY + dist * 1.15);
+        pos = new THREE.Vector3(centerX, dist * 0.28, centerY + dist * 1.28);
         break;
       case 'interior':
-        pos = new THREE.Vector3(centerX - span * 0.25, 1.85, centerY + span * 0.28);
-        target.set(centerX + span * 0.15, 1.15, centerY - span * 0.15);
+        pos = new THREE.Vector3(centerX - span * 0.22, 1.75, centerY + span * 0.26);
+        target.set(centerX + span * 0.14, 1.15, centerY - span * 0.14);
         break;
     }
 

@@ -1,11 +1,25 @@
 import { create } from 'zustand';
-import { DEFAULT_WALL_COLOR, DEFAULT_WALL_HEIGHT, DEFAULT_WALL_THICKNESS } from '../constants/app';
+import {
+  COST_TIERS,
+  DEFAULT_EXTERIOR_COLOR,
+  DEFAULT_WALL_COLOR,
+  DEFAULT_WALL_HEIGHT,
+  DEFAULT_WALL_THICKNESS,
+} from '../constants/app';
 import { getCatalogItem } from '../data/furnitureCatalog';
 import { HOUSE_TEMPLATES, createEmptyProject } from '../data/templates';
+import {
+  deleteCloudProject,
+  listCloudProjects,
+  saveCloudProject,
+} from '../services/cloudProjects';
 import type {
   CameraPreset,
+  CostSettings,
+  CostTier,
   FloorMaterialId,
   FurnitureItem,
+  HouseSpecs,
   LightingMood,
   Measurement,
   Opening,
@@ -19,16 +33,28 @@ import type {
   ViewMode,
   Wall,
 } from '../types/floorplan';
+import { captureCurrentThumbnail } from '../utils/exportRegistry';
 import { createId, isWallDuplicate } from '../utils/geometry';
+import { generateHouseFromSpecs } from '../utils/houseGenerator';
 import {
-  deleteSavedProject,
+  deleteLocalProject,
   loadCurrentProject,
   loadSavedProjects,
+  normalizeProjectData,
   saveCurrentProject,
-  upsertSavedProject,
+  upsertLocalProject,
 } from '../utils/storage';
 
 const MAX_HISTORY = 50;
+
+export type ActiveModalType =
+  | 'new-project'
+  | 'templates'
+  | 'projects'
+  | 'cost'
+  | 'auth'
+  | 'shortcuts'
+  | null;
 
 interface ToastMessage {
   id: string;
@@ -41,32 +67,36 @@ interface FloorPlanState {
   past: ProjectData[];
   future: ProjectData[];
   savedProjects: SavedProjectEntry[];
+  cloudSyncing: boolean;
 
   viewMode: ViewMode;
   activeTool: ToolType;
   selection: Selection | null;
   measurement: Measurement | null;
 
-  // 2D grid & display settings
+  // 2D settings
   showGrid: boolean;
   snapEnabled: boolean;
   gridStep: number;
   showDimensions: boolean;
 
-  // 3D display settings
+  // 3D settings
   shadowsEnabled: boolean;
   lightingMood: LightingMood;
   walkMode: boolean;
   wallCutaway: boolean;
+  transparentWalls: boolean;
+  wallOpacity: number;
+  showRoof: boolean;
   cameraPreset: CameraPreset;
   cameraTrigger: number;
 
-  // UI modals & notifications
-  activeModal: 'templates' | 'projects' | 'shortcuts' | null;
+  // UI
+  activeModal: ActiveModalType;
   toast: ToastMessage | null;
   pendingDropFurnitureType: string | null;
 
-  // Actions
+  // View & UI setters
   setViewMode: (mode: ViewMode) => void;
   setActiveTool: (tool: ToolType) => void;
   setSelection: (selection: Selection | null) => void;
@@ -79,21 +109,38 @@ interface FloorPlanState {
   setLightingMood: (mood: LightingMood) => void;
   setWalkMode: (v: boolean) => void;
   setWallCutaway: (v: boolean) => void;
+  setTransparentWalls: (v: boolean) => void;
+  setWallOpacity: (v: number) => void;
+  setShowRoof: (v: boolean) => void;
   triggerCameraPreset: (preset: CameraPreset) => void;
-  setActiveModal: (modal: 'templates' | 'projects' | 'shortcuts' | null) => void;
+  setActiveModal: (modal: ActiveModalType) => void;
   showToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
   clearToast: () => void;
   setPendingDropFurnitureType: (type: string | null) => void;
 
-  // Project mutations (recorded in undo/redo)
+  // Project mutations
   setProjectName: (name: string) => void;
+  updateSpecs: (patch: Partial<HouseSpecs>, recordHistory?: boolean) => void;
+  applyPaintToAllWalls: (color: string, side: 'interior' | 'exterior') => void;
+  updateCostSettings: (patch: Partial<CostSettings>) => void;
+  setCostTier: (tier: CostTier) => void;
   addWall: (start: Point2D, end: Point2D) => Wall;
   updateWall: (id: string, patch: Partial<Wall>, recordHistory?: boolean) => void;
-  addRoomRect: (p1: Point2D, p2: Point2D, name?: string, floorMaterial?: FloorMaterialId) => Room;
+  addRoomRect: (
+    p1: Point2D,
+    p2: Point2D,
+    name?: string,
+    floorMaterial?: FloorMaterialId,
+  ) => Room;
   updateRoom: (id: string, patch: Partial<Room>, recordHistory?: boolean) => void;
   addOpening: (wallId: string, type: OpeningType, position: number) => Opening;
   updateOpening: (id: string, patch: Partial<Opening>, recordHistory?: boolean) => void;
-  addFurniture: (catalogType: string, x: number, y: number) => FurnitureItem | null;
+  addFurniture: (
+    catalogType: string,
+    x: number,
+    y: number,
+    variantColors?: { color: string; secondaryColor?: string },
+  ) => FurnitureItem | null;
   updateFurniture: (id: string, patch: Partial<FurnitureItem>, recordHistory?: boolean) => void;
   duplicateFurniture: (id: string) => void;
   deleteSelected: () => void;
@@ -104,19 +151,24 @@ interface FloorPlanState {
   undo: () => void;
   redo: () => void;
 
-  // Project management
-  loadTemplate: (templateId: string) => void;
-  newEmptyProject: () => void;
-  saveToLibrary: () => void;
+  // Project creation, templates & library (local + cloud)
+  createFromSpecs: (name: string, specs: Partial<HouseSpecs>, uid?: string | null) => Promise<void>;
+  loadTemplate: (templateId: string, customName?: string) => void;
+  newEmptyProject: (name: string) => void;
+  saveToLibrary: (uid?: string | null) => Promise<void>;
+  syncCloudProjects: (uid: string | null) => Promise<void>;
   loadFromLibrary: (id: string) => void;
-  removeFromLibrary: (id: string) => void;
+  renameSavedProject: (id: string, newName: string, uid?: string | null) => Promise<void>;
+  duplicateSavedProject: (id: string, uid?: string | null) => Promise<void>;
+  removeFromLibrary: (id: string, uid?: string | null) => Promise<void>;
   importProject: (data: ProjectData) => void;
 }
 
 function getInitialProject(): ProjectData {
   const stored = loadCurrentProject();
   if (stored) return stored;
-  return HOUSE_TEMPLATES[0].create();
+  // Default starter: Modern 2-story Villa / House in 3D so users immediately see an architectural showcase
+  return HOUSE_TEMPLATES[6].create('Biệt thự hiện đại 2 tầng 12×18m');
 }
 
 function cloneProject(p: ProjectData): ProjectData {
@@ -144,8 +196,9 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     past: [],
     future: [],
     savedProjects: loadSavedProjects(),
+    cloudSyncing: false,
 
-    viewMode: '2d',
+    viewMode: '3d',
     activeTool: 'select',
     selection: null,
     measurement: null,
@@ -159,6 +212,9 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     lightingMood: 'day',
     walkMode: false,
     wallCutaway: false,
+    transparentWalls: false,
+    wallOpacity: 28,
+    showRoof: true,
     cameraPreset: 'overview',
     cameraTrigger: 0,
 
@@ -166,7 +222,8 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     toast: null,
     pendingDropFurnitureType: null,
 
-    setViewMode: (viewMode) => set({ viewMode, walkMode: viewMode === '2d' ? false : get().walkMode }),
+    setViewMode: (viewMode) =>
+      set({ viewMode, walkMode: viewMode === '2d' ? false : get().walkMode }),
     setActiveTool: (activeTool) => set({ activeTool }),
     setSelection: (selection) => set({ selection }),
     setMeasurement: (measurement) => set({ measurement }),
@@ -178,6 +235,10 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     setLightingMood: (lightingMood) => set({ lightingMood }),
     setWalkMode: (walkMode) => set({ walkMode }),
     setWallCutaway: (wallCutaway) => set({ wallCutaway }),
+    setTransparentWalls: (transparentWalls) => set({ transparentWalls }),
+    setWallOpacity: (wallOpacity) =>
+      set({ wallOpacity: Math.max(0, Math.min(100, wallOpacity)) }),
+    setShowRoof: (showRoof) => set({ showRoof }),
     triggerCameraPreset: (cameraPreset) =>
       set((s) => ({ cameraPreset, walkMode: false, cameraTrigger: s.cameraTrigger + 1 })),
     setActiveModal: (activeModal) => set({ activeModal }),
@@ -191,6 +252,59 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       }, false);
     },
 
+    updateSpecs: (patch, recordHistory = true) => {
+      applyMutation((draft) => {
+        const nextSpecs = { ...draft.specs, ...patch };
+        if (patch.landWidth !== undefined || patch.landDepth !== undefined) {
+          nextSpecs.landArea = Number((nextSpecs.landWidth * nextSpecs.landDepth).toFixed(1));
+        }
+        if (
+          (patch.buildingArea !== undefined || patch.floors !== undefined) &&
+          patch.totalFloorArea === undefined
+        ) {
+          nextSpecs.totalFloorArea = Number((nextSpecs.buildingArea * nextSpecs.floors).toFixed(1));
+        }
+        draft.specs = nextSpecs;
+        if (patch.exteriorWallColor) {
+          draft.walls.forEach((w) => {
+            w.exteriorColor = patch.exteriorWallColor;
+          });
+        }
+      }, recordHistory);
+    },
+
+    applyPaintToAllWalls: (color, side) => {
+      applyMutation((draft) => {
+        if (side === 'exterior') {
+          draft.specs.exteriorWallColor = color;
+          draft.walls.forEach((w) => {
+            w.exteriorColor = color;
+          });
+        } else {
+          draft.walls.forEach((w) => {
+            w.color = color;
+          });
+        }
+      });
+    },
+
+    updateCostSettings: (patch) => {
+      applyMutation((draft) => {
+        draft.costSettings = { ...draft.costSettings, ...patch };
+      }, false);
+    },
+
+    setCostTier: (tier) => {
+      const cfg = COST_TIERS[tier];
+      applyMutation((draft) => {
+        draft.costSettings = {
+          tier,
+          roughUnitPrice: cfg.roughUnitPrice,
+          finishingUnitPrice: cfg.finishingUnitPrice,
+        };
+      }, false);
+    },
+
     addWall: (start, end) => {
       const wall: Wall = {
         id: createId('wall'),
@@ -199,6 +313,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
         thickness: DEFAULT_WALL_THICKNESS,
         height: DEFAULT_WALL_HEIGHT,
         color: DEFAULT_WALL_COLOR,
+        exteriorColor: get().project.specs.exteriorWallColor || DEFAULT_EXTERIOR_COLOR,
       };
       applyMutation((draft) => {
         draft.walls.push(wall);
@@ -231,6 +346,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       const room: Room = {
         id: createId('room'),
         name: name || `Phòng ${roomIndex}`,
+        functionType: 'bedroom',
         points: corners,
         floorMaterial,
       };
@@ -252,6 +368,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
               thickness: DEFAULT_WALL_THICKNESS,
               height: DEFAULT_WALL_HEIGHT,
               color: DEFAULT_WALL_COLOR,
+              exteriorColor: draft.specs.exteriorWallColor,
             });
           }
         }
@@ -271,11 +388,15 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     addOpening: (wallId, type, position) => {
       const isWindow = type.startsWith('window');
       const defaults: Record<OpeningType, { width: number; height: number; sillHeight: number }> = {
-        'door-single': { width: 0.9, height: 2.1, sillHeight: 0 },
-        'door-double': { width: 1.4, height: 2.2, sillHeight: 0 },
-        'door-sliding': { width: 1.8, height: 2.2, sillHeight: 0 },
-        'window-standard': { width: 1.3, height: 1.35, sillHeight: 0.9 },
-        'window-wide': { width: 2.0, height: 1.45, sillHeight: 0.85 },
+        'door-single': { width: 0.9, height: 2.15, sillHeight: 0 },
+        'door-double': { width: 1.5, height: 2.3, sillHeight: 0 },
+        'door-glass-wood': { width: 1.1, height: 2.25, sillHeight: 0 },
+        'door-steel': { width: 1.0, height: 2.2, sillHeight: 0 },
+        'door-sliding': { width: 2.0, height: 2.25, sillHeight: 0 },
+        'door-arch': { width: 1.4, height: 2.35, sillHeight: 0 },
+        'window-standard': { width: 1.35, height: 1.35, sillHeight: 0.9 },
+        'window-wide': { width: 2.1, height: 1.5, sillHeight: 0.8 },
+        'window-arch': { width: 1.3, height: 1.55, sillHeight: 0.85 },
       };
       const cfg = defaults[type];
       const opening: Opening = {
@@ -302,7 +423,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       }, recordHistory);
     },
 
-    addFurniture: (catalogType, x, y) => {
+    addFurniture: (catalogType, x, y, variantColors) => {
       const cat = getCatalogItem(catalogType);
       if (!cat) return null;
       const item: FurnitureItem = {
@@ -316,8 +437,8 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
         depth: cat.depth,
         height: cat.height,
         rotation: 0,
-        color: cat.defaultColor,
-        secondaryColor: cat.secondaryColor,
+        color: variantColors?.color ?? cat.defaultColor,
+        secondaryColor: variantColors?.secondaryColor ?? cat.secondaryColor,
       };
       applyMutation((draft) => {
         draft.furniture.push(item);
@@ -339,8 +460,8 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       const copy: FurnitureItem = {
         ...source,
         id: createId('furn'),
-        x: Number((source.x + 0.4).toFixed(2)),
-        y: Number((source.y + 0.4).toFixed(2)),
+        x: Number((source.x + 0.45).toFixed(2)),
+        y: Number((source.y + 0.45).toFixed(2)),
       };
       applyMutation((draft) => {
         draft.furniture.push(copy);
@@ -402,11 +523,8 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       });
     },
 
-    loadTemplate: (templateId) => {
-      const tpl = HOUSE_TEMPLATES.find((t) => t.id === templateId);
-      if (!tpl) return;
-      const next = tpl.create();
-      next.id = createId('proj');
+    createFromSpecs: async (name, specs, uid) => {
+      const next = generateHouseFromSpecs(name, specs);
       const current = get().project;
       saveCurrentProject(next);
       set({
@@ -415,13 +533,29 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
         future: [],
         selection: null,
         activeModal: null,
+        viewMode: '3d',
+        showRoof: true,
+        transparentWalls: false,
+        cameraPreset: 'overview',
         cameraTrigger: get().cameraTrigger + 1,
       });
-      get().showToast(`Đã mở mẫu "${tpl.name}"`, 'success');
+      get().showToast(`Đã tạo phối cảnh 3D cho "${next.name}"`, 'success');
+      if (uid) {
+        try {
+          await saveCloudProject(uid, next);
+          await get().syncCloudProjects(uid);
+        } catch {
+          // Keep local copy even if cloud save fails
+        }
+      } else {
+        set({ savedProjects: upsertLocalProject(next) });
+      }
     },
 
-    newEmptyProject: () => {
-      const next = createEmptyProject();
+    loadTemplate: (templateId, customName) => {
+      const tpl = HOUSE_TEMPLATES.find((t) => t.id === templateId);
+      if (!tpl) return;
+      const next = tpl.create(customName?.trim() || tpl.name);
       const current = get().project;
       saveCurrentProject(next);
       set({
@@ -430,21 +564,86 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
         future: [],
         selection: null,
         activeModal: null,
-        activeTool: 'room',
+        showRoof: true,
+        transparentWalls: false,
+        cameraPreset: 'overview',
+        cameraTrigger: get().cameraTrigger + 1,
       });
-      get().showToast('Đã tạo dự án trống mới — chọn công cụ Vẽ phòng để bắt đầu', 'info');
+      get().showToast(`Đã tạo dự án từ mẫu "${tpl.name}" — bạn có thể chỉnh sửa tự do`, 'success');
     },
 
-    saveToLibrary: () => {
-      const updated = upsertSavedProject(get().project);
-      set({ savedProjects: updated });
-      get().showToast(`Đã lưu "${get().project.name}" vào danh sách dự án`, 'success');
+    newEmptyProject: (name) => {
+      const next = createEmptyProject(name.trim() || 'Thiết kế nhà mới');
+      const current = get().project;
+      saveCurrentProject(next);
+      set({
+        project: next,
+        past: [...get().past, current].slice(-MAX_HISTORY),
+        future: [],
+        selection: null,
+        activeModal: null,
+        viewMode: '2d',
+        activeTool: 'room',
+      });
+      get().showToast(`Đã tạo bản vẽ trống "${next.name}"`, 'info');
+    },
+
+    saveToLibrary: async (uid) => {
+      const thumb = captureCurrentThumbnail();
+      const updatedProject: ProjectData = {
+        ...get().project,
+        thumbnail: thumb || get().project.thumbnail,
+        updatedAt: new Date().toISOString(),
+      };
+      saveCurrentProject(updatedProject);
+      set({ project: updatedProject });
+
+      const localList = upsertLocalProject(updatedProject);
+      if (uid) {
+        set({ cloudSyncing: true });
+        try {
+          await saveCloudProject(uid, updatedProject);
+          const cloudList = await listCloudProjects(uid);
+          const merged = [
+            ...cloudList,
+            ...localList.filter((l) => !cloudList.some((c) => c.id === l.id)),
+          ];
+          set({ savedProjects: merged, cloudSyncing: false });
+          get().showToast(`Đã lưu "${updatedProject.name}" lên đám mây`, 'success');
+          return;
+        } catch {
+          set({ savedProjects: localList, cloudSyncing: false });
+          get().showToast(`Đã lưu cục bộ (chưa đồng bộ được cloud)`, 'info');
+          return;
+        }
+      }
+      set({ savedProjects: localList });
+      get().showToast(`Đã lưu "${updatedProject.name}" vào Dự án của tôi`, 'success');
+    },
+
+    syncCloudProjects: async (uid) => {
+      const localList = loadSavedProjects();
+      if (!uid) {
+        set({ savedProjects: localList, cloudSyncing: false });
+        return;
+      }
+      set({ cloudSyncing: true });
+      try {
+        const cloudList = await listCloudProjects(uid);
+        const merged = [
+          ...cloudList,
+          ...localList.filter((l) => !cloudList.some((c) => c.id === l.id)),
+        ];
+        set({ savedProjects: merged, cloudSyncing: false });
+      } catch {
+        set({ savedProjects: localList, cloudSyncing: false });
+      }
     },
 
     loadFromLibrary: (id) => {
       const entry = get().savedProjects.find((p) => p.id === id);
       if (!entry) return;
-      const next = cloneProject(entry.data);
+      const next = normalizeProjectData(cloneProject(entry.data));
       saveCurrentProject(next);
       set({
         project: next,
@@ -454,17 +653,71 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
         activeModal: null,
         cameraTrigger: get().cameraTrigger + 1,
       });
-      get().showToast(`Đã tải dự án "${next.name}"`, 'success');
+      get().showToast(`Đã mở dự án "${next.name}"`, 'success');
     },
 
-    removeFromLibrary: (id) => {
-      const updated = deleteSavedProject(id);
-      set({ savedProjects: updated });
-      get().showToast('Đã xóa dự án khỏi danh sách đã lưu', 'info');
+    renameSavedProject: async (id, newName, uid) => {
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      const entry = get().savedProjects.find((p) => p.id === id);
+      if (!entry) return;
+      const updatedData: ProjectData = {
+        ...entry.data,
+        name: trimmed,
+        updatedAt: new Date().toISOString(),
+      };
+      if (get().project.id === id) {
+        saveCurrentProject(updatedData);
+        set({ project: updatedData });
+      }
+      if (entry.source === 'cloud' && uid) {
+        await saveCloudProject(uid, updatedData);
+        await get().syncCloudProjects(uid);
+      } else {
+        set({ savedProjects: upsertLocalProject(updatedData) });
+      }
+      get().showToast(`Đã đổi tên thành "${trimmed}"`, 'success');
+    },
+
+    duplicateSavedProject: async (id, uid) => {
+      const entry = get().savedProjects.find((p) => p.id === id);
+      if (!entry) return;
+      const copy: ProjectData = {
+        ...cloneProject(entry.data),
+        id: createId('proj'),
+        name: `${entry.name} (Bản sao)`,
+        updatedAt: new Date().toISOString(),
+      };
+      if (uid) {
+        try {
+          await saveCloudProject(uid, copy);
+          await get().syncCloudProjects(uid);
+          get().showToast(`Đã nhân bản "${entry.name}"`, 'success');
+          return;
+        } catch {
+          // fallback local
+        }
+      }
+      set({ savedProjects: upsertLocalProject(copy) });
+      get().showToast(`Đã nhân bản "${entry.name}"`, 'success');
+    },
+
+    removeFromLibrary: async (id, uid) => {
+      const entry = get().savedProjects.find((p) => p.id === id);
+      if (entry?.source === 'cloud' && uid) {
+        try {
+          await deleteCloudProject(uid, id);
+        } catch {
+          // ignore
+        }
+      }
+      deleteLocalProject(id);
+      set((s) => ({ savedProjects: s.savedProjects.filter((p) => p.id !== id) }));
+      get().showToast('Đã xóa dự án', 'info');
     },
 
     importProject: (data) => {
-      const next = cloneProject(data);
+      const next = normalizeProjectData(cloneProject(data));
       saveCurrentProject(next);
       set({
         project: next,

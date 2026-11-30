@@ -1,481 +1,590 @@
-import { DEFAULT_WALL_COLOR, DEFAULT_WALL_HEIGHT, DEFAULT_WALL_THICKNESS } from '../constants/app';
-import type { FurnitureItem, Opening, ProjectData, Room, Wall } from '../types/floorplan';
-import { getCatalogItem } from './furnitureCatalog';
+import type { CostTier, HouseSpecs, ProjectData } from '../types/floorplan';
+import { estimateConstructionCost, formatVnd } from '../utils/costEstimator';
+import {
+  createDefaultCostSettings,
+  createDefaultSpecs,
+  generateHouseFromSpecs,
+} from '../utils/houseGenerator';
 
 export interface HouseTemplate {
   id: string;
   name: string;
+  category: 'townhouse' | 'villa' | 'level4' | 'garden' | 'apartment';
+  categoryLabel: string;
   subtitle: string;
-  areaLabel: string;
-  roomsSummary: string;
-  create: () => ProjectData;
+  specs: HouseSpecs;
+  costTier: CostTier;
+  estimatedCostLabel: string;
+  accentGradient: string;
+  create: (customName?: string) => ProjectData;
 }
 
-function makeWall(
-  id: string,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  color = DEFAULT_WALL_COLOR,
-): Wall {
-  return {
-    id,
-    start: { x: x1, y: y1 },
-    end: { x: x2, y: y2 },
-    thickness: DEFAULT_WALL_THICKNESS,
-    height: DEFAULT_WALL_HEIGHT,
-    color,
-  };
+interface TemplateSeed {
+  id: string;
+  name: string;
+  category: HouseTemplate['category'];
+  categoryLabel: string;
+  subtitle: string;
+  specs: Partial<HouseSpecs>;
+  costTier?: CostTier;
+  accentGradient: string;
 }
 
-function makeFurn(
-  id: string,
-  type: string,
-  x: number,
-  y: number,
-  rotation = 0,
-  overrides?: Partial<FurnitureItem>,
-): FurnitureItem {
-  const item = getCatalogItem(type);
-  if (!item) {
-    throw new Error(`Unknown furniture type: ${type}`);
-  }
-  return {
-    id,
-    type: item.type,
-    name: item.name,
-    category: item.category,
-    x,
-    y,
-    width: item.width,
-    depth: item.depth,
-    height: item.height,
-    rotation,
-    color: item.defaultColor,
-    secondaryColor: item.secondaryColor,
-    ...overrides,
-  };
-}
-
-/** Template 1: Căn hộ 1 phòng ngủ (8m x 6m = 48 m²) */
-function createOneBedroomApartment(): ProjectData {
-  const walls: Wall[] = [
-    // Outer perimeter (x: -4..4, y: -3..3)
-    makeWall('w_top', -4, -3, 4, -3),
-    makeWall('w_right', 4, -3, 4, 3),
-    makeWall('w_bottom', 4, 3, -4, 3),
-    makeWall('w_left', -4, 3, -4, -3),
-    // Interior partitions: Living+Kitchen left (-4..0.5), Bedroom top-right (0.5..4, -3..0.8), Bath bottom-right (0.5..4, 0.8..3)
-    makeWall('w_mid_v', 0.5, -3, 0.5, 3),
-    makeWall('w_mid_h', 0.5, 0.8, 4, 0.8),
-  ];
-
-  const openings: Opening[] = [
-    { id: 'op_main', wallId: 'w_bottom', type: 'door-single', position: 0.72, width: 0.95, height: 2.15, sillHeight: 0 },
-    { id: 'op_win_liv', wallId: 'w_left', type: 'window-wide', position: 0.5, width: 2.0, height: 1.4, sillHeight: 0.9 },
-    { id: 'op_win_bed', wallId: 'w_top', type: 'window-standard', position: 0.78, width: 1.4, height: 1.35, sillHeight: 0.9 },
-    { id: 'op_door_bed', wallId: 'w_mid_v', type: 'door-single', position: 0.35, width: 0.85, height: 2.1, sillHeight: 0 },
-    { id: 'op_door_bath', wallId: 'w_mid_v', type: 'door-single', position: 0.82, width: 0.75, height: 2.05, sillHeight: 0, flip: true },
-  ];
-
-  const rooms: Room[] = [
-    {
-      id: 'r_living',
-      name: 'Phòng khách & Bếp',
-      floorMaterial: 'wood-oak',
-      points: [
-        { x: -4, y: -3 },
-        { x: 0.5, y: -3 },
-        { x: 0.5, y: 3 },
-        { x: -4, y: 3 },
-      ],
-    },
-    {
-      id: 'r_bed1',
-      name: 'Phòng ngủ',
-      floorMaterial: 'wood-walnut',
-      points: [
-        { x: 0.5, y: -3 },
-        { x: 4, y: -3 },
-        { x: 4, y: 0.8 },
-        { x: 0.5, y: 0.8 },
-      ],
-    },
-    {
-      id: 'r_bath1',
-      name: 'Phòng tắm',
-      floorMaterial: 'tile-white',
-      points: [
-        { x: 0.5, y: 0.8 },
-        { x: 4, y: 0.8 },
-        { x: 4, y: 3 },
-        { x: 0.5, y: 3 },
-      ],
-    },
-  ];
-
-  const furniture: FurnitureItem[] = [
-    // Living area
-    makeFurn('f_rug1', 'rug', -2.0, 0.9, 0),
-    makeFurn('f_sofa1', 'sofa-3', -2.3, 1.85, 180, { color: '#475569' }),
-    makeFurn('f_ct1', 'coffee-table', -2.3, 0.75, 0),
-    makeFurn('f_tv1', 'tv-stand', -0.05, 0.9, 270),
-    makeFurn('f_plant1', 'potted-plant', -3.55, 2.55, 0),
-    // Kitchen top-left
-    makeFurn('f_kc1', 'kitchen-counter-sink', -2.7, -2.55, 0),
-    makeFurn('f_stove1', 'kitchen-stove', -1.0, -2.55, 0),
-    makeFurn('f_fridge1', 'fridge', -0.05, -2.5, 0),
-    makeFurn('f_dt1', 'dining-table-round', -2.4, -1.1, 0),
-    // Bedroom
-    makeFurn('f_bed1', 'bed-double', 2.8, -1.4, 270, { color: '#c89d6c' }),
-    makeFurn('f_ns1', 'nightstand', 3.55, -2.5, 270),
-    makeFurn('f_wr1', 'wardrobe', 2.0, -2.58, 0),
-    makeFurn('f_lamp1', 'floor-lamp', 3.55, 0.35, 0),
-    // Bathroom
-    makeFurn('f_shower1', 'shower-cabin', 3.35, 2.35, 0),
-    makeFurn('f_toilet1', 'toilet', 2.2, 2.52, 180),
-    makeFurn('f_sink1', 'bathroom-sink', 1.35, 2.6, 180),
-  ];
-
-  return {
-    id: 'tpl-1pn',
-    name: 'Căn hộ 1 phòng ngủ hiện đại',
-    updatedAt: new Date().toISOString(),
-    walls,
-    openings,
-    rooms,
-    furniture,
-  };
-}
-
-/** Template 2: Căn hộ 2 phòng ngủ (10m x 7.8m = 78 m²) — Default Starter */
-function createTwoBedroomApartment(): ProjectData {
-  const walls: Wall[] = [
-    // Outer walls (x: -5..5, y: -3.9..3.9)
-    makeWall('w_top', -5, -3.9, 5, -3.9),
-    makeWall('w_right', 5, -3.9, 5, 3.9),
-    makeWall('w_bottom', 5, 3.9, -5, 3.9),
-    makeWall('w_left', -5, 3.9, -5, -3.9),
-    // Living/Kitchen divider on right (x = 0.6)
-    makeWall('w_vert_main', 0.6, -3.9, 0.6, 3.9),
-    // Horizontal divider between Bed 1 (top-right) and Bath + Bed 2 (bottom-right)
-    makeWall('w_horz_r1', 0.6, -0.3, 5, -0.3),
-    // Vertical divider between Bathroom (0.6..2.8, -0.3..3.9) and Bed 2 (2.8..5) -> better: Bath (0.6..5, -0.3..1.4) and Bed 2 (0.6..5, 1.4..3.9)
-    makeWall('w_horz_r2', 0.6, 1.4, 5, 1.4),
-    // Short partial divider between Kitchen (top-left) and Living (bottom-left)
-    makeWall('w_kit_div', -5, -0.5, -2.6, -0.5),
-  ];
-
-  const openings: Opening[] = [
-    // Entrance door
-    { id: 'op_entry', wallId: 'w_bottom', type: 'door-double', position: 0.72, width: 1.3, height: 2.2, sillHeight: 0 },
-    // Living large window
-    { id: 'op_win_liv', wallId: 'w_left', type: 'window-wide', position: 0.72, width: 2.2, height: 1.5, sillHeight: 0.8 },
-    // Kitchen window
-    { id: 'op_win_kit', wallId: 'w_top', type: 'window-standard', position: 0.25, width: 1.4, height: 1.2, sillHeight: 1.05 },
-    // Master bedroom window
-    { id: 'op_win_bed1', wallId: 'w_right', type: 'window-wide', position: 0.22, width: 1.8, height: 1.4, sillHeight: 0.9 },
-    // Second bedroom window
-    { id: 'op_win_bed2', wallId: 'w_right', type: 'window-standard', position: 0.84, width: 1.4, height: 1.35, sillHeight: 0.9 },
-    // Interior doors
-    { id: 'op_door_bed1', wallId: 'w_vert_main', type: 'door-single', position: 0.28, width: 0.88, height: 2.1, sillHeight: 0 },
-    { id: 'op_door_bath', wallId: 'w_vert_main', type: 'door-single', position: 0.57, width: 0.78, height: 2.05, sillHeight: 0 },
-    { id: 'op_door_bed2', wallId: 'w_vert_main', type: 'door-single', position: 0.84, width: 0.88, height: 2.1, sillHeight: 0, flip: true },
-  ];
-
-  const rooms: Room[] = [
-    {
-      id: 'r_living',
-      name: 'Phòng khách',
-      floorMaterial: 'wood-oak',
-      points: [
-        { x: -5, y: -0.5 },
-        { x: 0.6, y: -0.5 },
-        { x: 0.6, y: 3.9 },
-        { x: -5, y: 3.9 },
-      ],
-    },
-    {
-      id: 'r_kitchen',
-      name: 'Bếp & Phòng ăn',
-      floorMaterial: 'tile-marble',
-      points: [
-        { x: -5, y: -3.9 },
-        { x: 0.6, y: -3.9 },
-        { x: 0.6, y: -0.5 },
-        { x: -5, y: -0.5 },
-      ],
-    },
-    {
-      id: 'r_bed1',
-      name: 'Phòng ngủ Master',
-      floorMaterial: 'wood-walnut',
-      points: [
-        { x: 0.6, y: -3.9 },
-        { x: 5, y: -3.9 },
-        { x: 5, y: -0.3 },
-        { x: 0.6, y: -0.3 },
-      ],
-    },
-    {
-      id: 'r_bath',
-      name: 'Phòng tắm',
-      floorMaterial: 'tile-white',
-      points: [
-        { x: 0.6, y: -0.3 },
-        { x: 5, y: -0.3 },
-        { x: 5, y: 1.4 },
-        { x: 0.6, y: 1.4 },
-      ],
-    },
-    {
-      id: 'r_bed2',
-      name: 'Phòng ngủ 2 & Làm việc',
-      floorMaterial: 'wood-oak',
-      points: [
-        { x: 0.6, y: 1.4 },
-        { x: 5, y: 1.4 },
-        { x: 5, y: 3.9 },
-        { x: 0.6, y: 3.9 },
-      ],
-    },
-  ];
-
-  const furniture: FurnitureItem[] = [
-    // Living room
-    makeFurn('f_rug', 'rug', -2.6, 1.5, 0),
-    makeFurn('f_sofa', 'sofa-l', -3.3, 1.45, 90, { color: '#3b5b8a' }),
-    makeFurn('f_coffee', 'coffee-table', -2.2, 1.55, 90),
-    makeFurn('f_tv', 'tv-stand', 0.15, 1.55, 270),
-    makeFurn('f_plant1', 'potted-plant', -4.5, 3.35, 0),
-    makeFurn('f_lamp1', 'floor-lamp', -4.45, 0.1, 0),
-
-    // Kitchen & Dining
-    makeFurn('f_k_sink', 'kitchen-counter-sink', -3.65, -3.45, 0),
-    makeFurn('f_k_stove', 'kitchen-stove', -1.9, -3.45, 0),
-    makeFurn('f_k_fridge', 'fridge', -0.8, -3.4, 0),
-    makeFurn('f_dining', 'dining-table-6', -2.4, -1.75, 0),
-    makeFurn('f_buffet', 'buffet-cabinet', -4.6, -2.0, 90),
-
-    // Master bedroom
-    makeFurn('f_bed_master', 'bed-king', 3.4, -2.15, 270, { color: '#7b5438', secondaryColor: '#e2d4c0' }),
-    makeFurn('f_ns_1', 'nightstand', 4.55, -3.35, 270),
-    makeFurn('f_ns_2', 'nightstand', 4.55, -0.95, 270),
-    makeFurn('f_wr_1', 'wardrobe', 2.0, -3.45, 0),
-    makeFurn('f_vanity', 'vanity-table', 1.7, -0.72, 180),
-
-    // Bathroom
-    makeFurn('f_bath_tub', 'bathtub', 4.0, 0.55, 0),
-    makeFurn('f_bath_toilet', 'toilet', 2.6, 0.18, 0),
-    makeFurn('f_bath_sink', 'bathroom-sink', 1.7, 0.1, 0),
-
-    // Bedroom 2 & Study
-    makeFurn('f_bed_2', 'bed-single', 3.8, 3.15, 270, { color: '#c89d6c', secondaryColor: '#93c5fd' }),
-    makeFurn('f_desk', 'office-desk', 2.2, 1.9, 0),
-    makeFurn('f_ochair', 'office-chair', 2.2, 2.55, 180),
-    makeFurn('f_bookshelf', 'bookshelf', 4.65, 2.05, 270),
-  ];
-
-  return {
-    id: 'tpl-2pn',
-    name: 'Căn hộ 2 phòng ngủ hiện đại',
-    updatedAt: new Date().toISOString(),
-    walls,
-    openings,
-    rooms,
-    furniture,
-  };
-}
-
-/** Template 3: Biệt thự mini 1 tầng (12m x 10m = 120 m²) */
-function createMiniVilla(): ProjectData {
-  const walls: Wall[] = [
-    // Outer perimeter (x: -6..6, y: -5..5)
-    makeWall('w_top', -6, -5, 6, -5),
-    makeWall('w_right', 6, -5, 6, 5),
-    makeWall('w_bottom', 6, 5, -6, 5),
-    makeWall('w_left', -6, 5, -6, -5),
-    // Vertical spine x = 0.5
-    makeWall('w_spine_v', 0.5, -5, 0.5, 5),
-    // Left side horizontal split y = 0 (Kitchen+Dining top-left, Grand Living bottom-left)
-    makeWall('w_left_h', -6, 0, -1.5, 0),
-    // Right side horizontal splits: Master Bed (-5..-0.5), Bath+Office (-0.5..2.2), Bed 2 (2.2..5)
-    makeWall('w_right_h1', 0.5, -0.5, 6, -0.5),
-    makeWall('w_right_h2', 0.5, 2.0, 6, 2.0),
-    // Split middle-right into Bath (0.5..3.2) and Office (3.2..6)
-    makeWall('w_mid_r_v', 3.2, -0.5, 3.2, 2.0),
-  ];
-
-  const openings: Opening[] = [
-    { id: 'op_main', wallId: 'w_bottom', type: 'door-double', position: 0.72, width: 1.5, height: 2.25, sillHeight: 0 },
-    { id: 'op_slide', wallId: 'w_left', type: 'door-sliding', position: 0.75, width: 2.4, height: 2.2, sillHeight: 0 },
-    { id: 'op_win_k', wallId: 'w_top', type: 'window-wide', position: 0.24, width: 2.0, height: 1.3, sillHeight: 1.0 },
-    { id: 'op_win_m', wallId: 'w_right', type: 'window-wide', position: 0.22, width: 2.2, height: 1.5, sillHeight: 0.85 },
-    { id: 'op_win_of', wallId: 'w_right', type: 'window-standard', position: 0.58, width: 1.4, height: 1.35, sillHeight: 0.9 },
-    { id: 'op_win_b2', wallId: 'w_right', type: 'window-standard', position: 0.85, width: 1.6, height: 1.35, sillHeight: 0.9 },
-    // Interior doors
-    { id: 'op_d_m', wallId: 'w_spine_v', type: 'door-single', position: 0.28, width: 0.9, height: 2.15, sillHeight: 0 },
-    { id: 'op_d_bath', wallId: 'w_spine_v', type: 'door-single', position: 0.58, width: 0.8, height: 2.05, sillHeight: 0 },
-    { id: 'op_d_b2', wallId: 'w_spine_v', type: 'door-single', position: 0.85, width: 0.9, height: 2.15, sillHeight: 0, flip: true },
-    { id: 'op_d_off', wallId: 'w_right_h2', type: 'door-single', position: 0.72, width: 0.85, height: 2.1, sillHeight: 0 },
-  ];
-
-  const rooms: Room[] = [
-    {
-      id: 'r_living',
-      name: 'Phòng khách lớn',
-      floorMaterial: 'tile-marble',
-      points: [
-        { x: -6, y: 0 },
-        { x: 0.5, y: 0 },
-        { x: 0.5, y: 5 },
-        { x: -6, y: 5 },
-      ],
-    },
-    {
-      id: 'r_kitchen',
-      name: 'Bếp & Phòng ăn',
-      floorMaterial: 'wood-oak',
-      points: [
-        { x: -6, y: -5 },
-        { x: 0.5, y: -5 },
-        { x: 0.5, y: 0 },
-        { x: -6, y: 0 },
-      ],
-    },
-    {
-      id: 'r_master',
-      name: 'Phòng ngủ Master',
-      floorMaterial: 'wood-walnut',
-      points: [
-        { x: 0.5, y: -5 },
-        { x: 6, y: -5 },
-        { x: 6, y: -0.5 },
-        { x: 0.5, y: -0.5 },
-      ],
-    },
-    {
-      id: 'r_bath',
-      name: 'Phòng tắm lớn',
-      floorMaterial: 'tile-concrete',
-      points: [
-        { x: 0.5, y: -0.5 },
-        { x: 3.2, y: -0.5 },
-        { x: 3.2, y: 2.0 },
-        { x: 0.5, y: 2.0 },
-      ],
-    },
-    {
-      id: 'r_office',
-      name: 'Phòng làm việc',
-      floorMaterial: 'carpet-grey',
-      points: [
-        { x: 3.2, y: -0.5 },
-        { x: 6, y: -0.5 },
-        { x: 6, y: 2.0 },
-        { x: 3.2, y: 2.0 },
-      ],
-    },
-    {
-      id: 'r_bed2',
-      name: 'Phòng ngủ phụ',
-      floorMaterial: 'wood-oak',
-      points: [
-        { x: 0.5, y: 2.0 },
-        { x: 6, y: 2.0 },
-        { x: 6, y: 5 },
-        { x: 0.5, y: 5 },
-      ],
-    },
-  ];
-
-  const furniture: FurnitureItem[] = [
-    // Grand Living
-    makeFurn('f_rug', 'rug', -2.8, 2.3, 0, { width: 3.0, depth: 2.0 }),
-    makeFurn('f_sofa_l', 'sofa-l', -3.7, 2.1, 90, { color: '#4a7c6f' }),
-    makeFurn('f_arm', 'armchair', -2.6, 3.85, 180, { color: '#a65e46' }),
-    makeFurn('f_ct', 'coffee-table', -2.4, 2.2, 90),
-    makeFurn('f_tv', 'tv-stand', 0.05, 2.2, 270),
-    makeFurn('f_pl1', 'potted-plant', -5.4, 4.4, 0),
-    makeFurn('f_pl2', 'potted-plant', 0.0, 4.4, 0),
-
-    // Kitchen & Dining
-    makeFurn('f_ks', 'kitchen-counter-sink', -4.4, -4.55, 0),
-    makeFurn('f_st', 'kitchen-stove', -2.5, -4.55, 0),
-    makeFurn('f_fr', 'fridge', -1.2, -4.5, 0),
-    makeFurn('f_isl', 'kitchen-island', -3.5, -3.0, 0),
-    makeFurn('f_din', 'dining-table-6', -2.4, -1.25, 0),
-    makeFurn('f_buf', 'buffet-cabinet', -5.55, -2.4, 90),
-
-    // Master bedroom
-    makeFurn('f_m_bed', 'bed-king', 4.3, -2.75, 270, { color: '#7b5438' }),
-    makeFurn('f_m_ns1', 'nightstand', 5.5, -4.0, 270),
-    makeFurn('f_m_ns2', 'nightstand', 5.5, -1.5, 270),
-    makeFurn('f_m_wr', 'wardrobe', 2.2, -4.55, 0),
-    makeFurn('f_m_van', 'vanity-table', 2.0, -0.95, 180),
-    makeFurn('f_m_lamp', 'floor-lamp', 1.1, -4.45, 0),
-
-    // Bath
-    makeFurn('f_b_tub', 'bathtub', 2.0, 1.45, 180),
-    makeFurn('f_b_sh', 'shower-cabin', 2.55, 0.15, 0),
-    makeFurn('f_b_toi', 'toilet', 1.5, -0.05, 0),
-    makeFurn('f_b_sk', 'bathroom-sink', 0.9, 1.15, 90),
-
-    // Office
-    makeFurn('f_o_dk', 'corner-desk', 4.9, 0.45, 270),
-    makeFurn('f_o_ch', 'office-chair', 4.3, 0.7, 45),
-    makeFurn('f_o_bs', 'bookshelf', 3.55, 0.65, 90),
-
-    // Bed 2
-    makeFurn('f_b2_bed', 'bed-double', 4.5, 3.6, 270, { color: '#c89d6c' }),
-    makeFurn('f_b2_wr', 'wardrobe', 2.2, 4.55, 180),
-    makeFurn('f_b2_ns', 'nightstand', 5.5, 2.5, 270),
-  ];
-
-  return {
-    id: 'tpl-villa',
-    name: 'Biệt thự mini 1 tầng sang trọng',
-    updatedAt: new Date().toISOString(),
-    walls,
-    openings,
-    rooms,
-    furniture,
-  };
-}
-
-export const HOUSE_TEMPLATES: HouseTemplate[] = [
+const TEMPLATE_SEEDS: TemplateSeed[] = [
+  // ==================== NHÀ PHỐ 1-3 TẦNG ====================
   {
-    id: 'tpl-2pn',
-    name: 'Căn hộ 2 phòng ngủ',
-    subtitle: 'Bố cục phổ biến, tối ưu không gian cho gia đình 3-4 người',
-    areaLabel: '78 m²',
-    roomsSummary: 'Phòng khách • Bếp & Ăn • 2 Phòng ngủ • 1 Phòng tắm',
-    create: createTwoBedroomApartment,
+    id: 'tpl-np-2t-5x16',
+    name: 'Nhà phố hiện đại 2 tầng 5×16m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Mặt tiền lam gỗ kính rộng, ban công xanh thoáng sáng',
+    specs: {
+      landWidth: 5,
+      landDepth: 16,
+      landArea: 80,
+      buildingArea: 65,
+      floors: 2,
+      totalFloorArea: 130,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'modern',
+      roofType: 'flat',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#f2efe9',
+      gateType: 'wood-slat',
+    },
+    accentGradient: 'from-slate-800 to-indigo-900',
   },
   {
-    id: 'tpl-1pn',
-    name: 'Căn hộ 1 phòng ngủ',
-    subtitle: 'Thiết kế gọn gàng, hiện đại cho người độc thân hoặc cặp đôi',
-    areaLabel: '48 m²',
-    roomsSummary: 'Phòng khách & Bếp mở • 1 Phòng ngủ • 1 Phòng tắm',
-    create: createOneBedroomApartment,
+    id: 'tpl-np-3t-5x20',
+    name: 'Nhà phố 3 tầng sang trọng 5×20m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Có sân trước đỗ ô tô, giếng trời giữa nhà, 4 phòng ngủ',
+    specs: {
+      landWidth: 5,
+      landDepth: 20,
+      landArea: 100,
+      buildingArea: 78,
+      floors: 3,
+      totalFloorArea: 234,
+      bedrooms: 4,
+      bathrooms: 3,
+      style: 'modern',
+      roofType: 'flat',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#ebe7df',
+      gateType: 'sliding-modern',
+    },
+    accentGradient: 'from-zinc-800 to-slate-700',
   },
   {
-    id: 'tpl-villa',
-    name: 'Biệt thự mini 1 tầng',
-    subtitle: 'Không gian rộng rãi có đảo bếp, phòng làm việc và phòng tắm lớn',
-    areaLabel: '120 m²',
-    roomsSummary: 'Phòng khách lớn • Bếp đảo • 2 Phòng ngủ • Phòng làm việc • Phòng tắm',
-    create: createMiniVilla,
+    id: 'tpl-np-2t-4x15',
+    name: 'Nhà ống 2 tầng tối ưu 4×15m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Giải pháp nhà phố hẹp mặt tiền, tiết kiệm chi phí',
+    specs: {
+      landWidth: 4.5,
+      landDepth: 15,
+      landArea: 67.5,
+      buildingArea: 54,
+      floors: 2,
+      totalFloorArea: 108,
+      bedrooms: 2,
+      bathrooms: 2,
+      style: 'minimalist',
+      roofType: 'shed',
+      roofColor: '#4b5563',
+      exteriorWallColor: '#f5f5f3',
+      gateType: 'double-modern',
+    },
+    costTier: 'economy',
+    accentGradient: 'from-slate-700 to-cyan-900',
+  },
+  {
+    id: 'tpl-np-3t-tancodien',
+    name: 'Nhà phố 3 tầng Tân cổ điển 6×18m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Phào chỉ tinh tế, mái Mansard uy nghi, cổng nhôm đúc',
+    specs: {
+      landWidth: 6,
+      landDepth: 18,
+      landArea: 108,
+      buildingArea: 84,
+      floors: 3,
+      totalFloorArea: 252,
+      bedrooms: 4,
+      bathrooms: 4,
+      style: 'neoclassical',
+      roofType: 'mansard',
+      roofColor: '#2f4156',
+      exteriorWallColor: '#f4efe4',
+      gateType: 'cast-aluminum',
+      gateColor: '#7a5c38',
+    },
+    costTier: 'premium',
+    accentGradient: 'from-amber-900 to-stone-800',
+  },
+  {
+    id: 'tpl-np-2mt',
+    name: 'Nhà phố 2 mặt tiền góc phố 7×15m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Thiết kế mở 2 mặt thoáng, phù hợp vừa ở vừa kinh doanh',
+    specs: {
+      landWidth: 7,
+      landDepth: 15,
+      landArea: 105,
+      buildingArea: 86,
+      floors: 3,
+      totalFloorArea: 258,
+      bedrooms: 4,
+      bathrooms: 3,
+      style: 'modern',
+      roofType: 'flat',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#eae5dc',
+      gateType: 'sliding-modern',
+    },
+    accentGradient: 'from-sky-900 to-slate-800',
+  },
+  {
+    id: 'tpl-np-maithai-2t',
+    name: 'Nhà phố 2 tầng Mái Thái 6×16m',
+    category: 'townhouse',
+    categoryLabel: 'Nhà phố',
+    subtitle: 'Mái ngói chữ A thanh thoát, chống nóng tốt cho khí hậu VN',
+    specs: {
+      landWidth: 6,
+      landDepth: 16,
+      landArea: 96,
+      buildingArea: 76,
+      floors: 2,
+      totalFloorArea: 152,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'thai',
+      roofType: 'thai',
+      roofColor: '#8f3f32',
+      exteriorWallColor: '#f3ede3',
+      gateType: 'art-iron',
+    },
+    accentGradient: 'from-red-900 to-stone-800',
+  },
+
+  // ==================== BIỆT THỰ ====================
+  {
+    id: 'tpl-bt-hd-2t',
+    name: 'Biệt thự hiện đại 2 tầng 12×18m',
+    category: 'villa',
+    categoryLabel: 'Biệt thự',
+    subtitle: 'Khối kiến trúc giật cấp ấn tượng, cửa kính lớn hướng vườn',
+    specs: {
+      landWidth: 12,
+      landDepth: 18,
+      landArea: 216,
+      buildingArea: 130,
+      floors: 2,
+      totalFloorArea: 260,
+      bedrooms: 4,
+      bathrooms: 3,
+      style: 'modern',
+      roofType: 'flat',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#f0ede7',
+      gateType: 'wood-slat',
+    },
+    costTier: 'premium',
+    accentGradient: 'from-slate-900 to-emerald-950',
+  },
+  {
+    id: 'tpl-bt-mainhat-2t',
+    name: 'Biệt thự 2 tầng Mái Nhật 12×16m',
+    category: 'villa',
+    categoryLabel: 'Biệt thự',
+    subtitle: 'Đua mái rộng tinh tế, kết hợp sân vườn và sảnh đón sang trọng',
+    specs: {
+      landWidth: 12,
+      landDepth: 16,
+      landArea: 192,
+      buildingArea: 120,
+      floors: 2,
+      totalFloorArea: 240,
+      bedrooms: 4,
+      bathrooms: 3,
+      style: 'japanese',
+      roofType: 'japanese',
+      roofColor: '#2f4156',
+      exteriorWallColor: '#efeae2',
+      gateType: 'double-modern',
+    },
+    accentGradient: 'from-blue-950 to-slate-800',
+  },
+  {
+    id: 'tpl-bt-tcd-3t',
+    name: 'Biệt thự Tân cổ điển 3 tầng 14×20m',
+    category: 'villa',
+    categoryLabel: 'Biệt thự',
+    subtitle: 'Đẳng cấp châu Âu, mái Mansard, cổng nhôm đúc mạ đồng',
+    specs: {
+      landWidth: 14,
+      landDepth: 20,
+      landArea: 280,
+      buildingArea: 155,
+      floors: 3,
+      totalFloorArea: 465,
+      bedrooms: 5,
+      bathrooms: 5,
+      style: 'neoclassical',
+      roofType: 'mansard',
+      roofColor: '#2f4156',
+      exteriorWallColor: '#f5f0e4',
+      gateType: 'cast-aluminum',
+      gateColor: '#7a5c38',
+    },
+    costTier: 'premium',
+    accentGradient: 'from-amber-950 to-slate-900',
+  },
+  {
+    id: 'tpl-bt-maithai-2t',
+    name: 'Biệt thự Mái Thái 2 tầng 10×18m',
+    category: 'villa',
+    categoryLabel: 'Biệt thự',
+    subtitle: 'Mái ngói xanh than bề thế, phù hợp gia đình đa thế hệ',
+    specs: {
+      landWidth: 10,
+      landDepth: 18,
+      landArea: 180,
+      buildingArea: 112,
+      floors: 2,
+      totalFloorArea: 224,
+      bedrooms: 4,
+      bathrooms: 3,
+      style: 'thai',
+      roofType: 'thai',
+      roofColor: '#2f4156',
+      exteriorWallColor: '#f2ece1',
+      gateType: 'art-iron',
+    },
+    accentGradient: 'from-indigo-950 to-stone-800',
+  },
+  {
+    id: 'tpl-bt-mini-1t',
+    name: 'Biệt thự mini 1 tầng 11×15m',
+    category: 'villa',
+    categoryLabel: 'Biệt thự',
+    subtitle: 'Tất cả công năng trên một mặt sàn tiện nghi cho người lớn tuổi',
+    specs: {
+      landWidth: 11,
+      landDepth: 15,
+      landArea: 165,
+      buildingArea: 110,
+      floors: 1,
+      totalFloorArea: 110,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'japanese',
+      roofType: 'japanese',
+      roofColor: '#543c2e',
+      exteriorWallColor: '#f0ebe2',
+      gateType: 'wood-slat',
+    },
+    accentGradient: 'from-stone-800 to-amber-900',
+  },
+
+  // ==================== NHÀ CẤP 4 ====================
+  {
+    id: 'tpl-c4-maithai',
+    name: 'Nhà cấp 4 Mái Thái 3PN 9×15m',
+    category: 'level4',
+    categoryLabel: 'Nhà cấp 4',
+    subtitle: 'Mẫu nhà quốc dân nông thôn mới, mát mẻ và bền đẹp',
+    specs: {
+      landWidth: 9,
+      landDepth: 15,
+      landArea: 135,
+      buildingArea: 96,
+      floors: 1,
+      totalFloorArea: 96,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'thai',
+      roofType: 'thai',
+      roofColor: '#8f3f32',
+      exteriorWallColor: '#f4efe6',
+      gateType: 'art-iron',
+    },
+    costTier: 'economy',
+    accentGradient: 'from-orange-900 to-stone-800',
+  },
+  {
+    id: 'tpl-c4-mainhat',
+    name: 'Nhà cấp 4 Mái Nhật 10×14m',
+    category: 'level4',
+    categoryLabel: 'Nhà cấp 4',
+    subtitle: 'Đường nét hiện đại, chi phí hợp lý cho gia đình trẻ',
+    specs: {
+      landWidth: 10,
+      landDepth: 14,
+      landArea: 140,
+      buildingArea: 102,
+      floors: 1,
+      totalFloorArea: 102,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'japanese',
+      roofType: 'japanese',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#eef0f2',
+      gateType: 'double-modern',
+    },
+    accentGradient: 'from-slate-800 to-teal-900',
+  },
+  {
+    id: 'tpl-c4-mailech',
+    name: 'Nhà cấp 4 Mái lệch hiện đại 8×14m',
+    category: 'level4',
+    categoryLabel: 'Nhà cấp 4',
+    subtitle: 'Kiến trúc cá tính, cửa kính cao đón ánh nắng tự nhiên',
+    specs: {
+      landWidth: 8,
+      landDepth: 14,
+      landArea: 112,
+      buildingArea: 82,
+      floors: 1,
+      totalFloorArea: 82,
+      bedrooms: 2,
+      bathrooms: 2,
+      style: 'minimalist',
+      roofType: 'shed',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#f3f2ee',
+      gateType: 'sliding-modern',
+    },
+    costTier: 'economy',
+    accentGradient: 'from-zinc-800 to-sky-900',
+  },
+  {
+    id: 'tpl-c4-maiton',
+    name: 'Nhà cấp 4 tiết kiệm 7×13m',
+    category: 'level4',
+    categoryLabel: 'Nhà cấp 4',
+    subtitle: 'Mái tôn chống nóng, thi công nhanh trong 2 tháng',
+    specs: {
+      landWidth: 7,
+      landDepth: 13,
+      landArea: 91,
+      buildingArea: 68,
+      floors: 1,
+      totalFloorArea: 68,
+      bedrooms: 2,
+      bathrooms: 1,
+      style: 'modern',
+      roofType: 'metal',
+      roofColor: '#2f4156',
+      exteriorWallColor: '#f2efe9',
+      gateType: 'inox',
+      gateColor: '#cbd5e1',
+    },
+    costTier: 'economy',
+    accentGradient: 'from-slate-700 to-blue-900',
+  },
+
+  // ==================== NHÀ VƯỜN ====================
+  {
+    id: 'tpl-nv-mientay',
+    name: 'Nhà vườn Mái Nhật 15×20m',
+    category: 'garden',
+    categoryLabel: 'Nhà vườn',
+    subtitle: 'Sân vườn rộng rãi bao quanh, không gian nghỉ dưỡng tại gia',
+    specs: {
+      landWidth: 15,
+      landDepth: 20,
+      landArea: 300,
+      buildingArea: 125,
+      floors: 1,
+      totalFloorArea: 125,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'garden',
+      roofType: 'japanese',
+      roofColor: '#3e5245',
+      exteriorWallColor: '#f2ece1',
+      gateType: 'wood-slat',
+    },
+    accentGradient: 'from-emerald-900 to-stone-800',
+  },
+  {
+    id: 'tpl-nv-locninh',
+    name: 'Nhà vườn Bình Phước / Tây Nguyên 14×22m',
+    category: 'garden',
+    categoryLabel: 'Nhà vườn',
+    subtitle: 'Sân lát đá rộng, mái Thái đỏ ngói, đón gió tự nhiên',
+    specs: {
+      landWidth: 14,
+      landDepth: 22,
+      landArea: 308,
+      buildingArea: 132,
+      floors: 1,
+      totalFloorArea: 132,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'thai',
+      roofType: 'thai',
+      roofColor: '#8f3f32',
+      exteriorWallColor: '#f5efe2',
+      gateType: 'art-iron',
+    },
+    accentGradient: 'from-green-900 to-amber-900',
+  },
+  {
+    id: 'tpl-nv-homestay',
+    name: 'Nhà vườn Homestay gỗ kính 12×18m',
+    category: 'garden',
+    categoryLabel: 'Nhà vườn',
+    subtitle: 'Phong cách nghỉ dưỡng Đà Lạt, sân hiên rộng có bàn ngoài trời',
+    specs: {
+      landWidth: 12,
+      landDepth: 18,
+      landArea: 216,
+      buildingArea: 92,
+      floors: 1,
+      totalFloorArea: 92,
+      bedrooms: 2,
+      bathrooms: 2,
+      style: 'minimalist',
+      roofType: 'shed',
+      roofColor: '#543c2e',
+      exteriorWallColor: '#e8dfd1',
+      gateType: 'wood-slat',
+    },
+    accentGradient: 'from-teal-900 to-stone-800',
+  },
+  {
+    id: 'tpl-nv-2t',
+    name: 'Biệt thự nhà vườn 2 tầng 15×22m',
+    category: 'garden',
+    categoryLabel: 'Nhà vườn',
+    subtitle: 'Không gian sống xanh chuẩn resort cho gia đình 5-6 người',
+    specs: {
+      landWidth: 15,
+      landDepth: 22,
+      landArea: 330,
+      buildingArea: 140,
+      floors: 2,
+      totalFloorArea: 280,
+      bedrooms: 4,
+      bathrooms: 4,
+      style: 'garden',
+      roofType: 'japanese',
+      roofColor: '#3e4650',
+      exteriorWallColor: '#efeae0',
+      gateType: 'wood-slat',
+    },
+    costTier: 'premium',
+    accentGradient: 'from-emerald-950 to-slate-800',
+  },
+
+  // ==================== CĂN HỘ & TỐI GIẢN ====================
+  {
+    id: 'tpl-ch-2pn',
+    name: 'Căn hộ 2 phòng ngủ hiện đại 78m²',
+    category: 'apartment',
+    categoryLabel: 'Căn hộ',
+    subtitle: 'Bố cục tối ưu ánh sáng, không gian mở phòng khách và bếp',
+    specs: {
+      landWidth: 10,
+      landDepth: 8,
+      landArea: 80,
+      buildingArea: 78,
+      floors: 1,
+      totalFloorArea: 78,
+      bedrooms: 2,
+      bathrooms: 1,
+      style: 'modern',
+      roofType: 'flat',
+      roofColor: '#7c848d',
+      exteriorWallColor: '#f2efe9',
+      hasFence: false,
+    },
+    accentGradient: 'from-indigo-900 to-slate-800',
+  },
+  {
+    id: 'tpl-ch-1pn',
+    name: 'Căn hộ Studio / 1PN 50m²',
+    category: 'apartment',
+    categoryLabel: 'Căn hộ',
+    subtitle: 'Gọn gàng, tinh tế cho người độc thân hoặc cặp đôi trẻ',
+    specs: {
+      landWidth: 8,
+      landDepth: 6.5,
+      landArea: 52,
+      buildingArea: 50,
+      floors: 1,
+      totalFloorArea: 50,
+      bedrooms: 1,
+      bathrooms: 1,
+      style: 'minimalist',
+      roofType: 'flat',
+      roofColor: '#7c848d',
+      exteriorWallColor: '#f5f5f3',
+      hasFence: false,
+    },
+    costTier: 'economy',
+    accentGradient: 'from-slate-800 to-violet-900',
+  },
+  {
+    id: 'tpl-wabisabi',
+    name: 'Nhà tối giản Wabi-Sabi 9×14m',
+    category: 'apartment',
+    categoryLabel: 'Tối giản',
+    subtitle: 'Tông be cát & gỗ tự nhiên thanh tịnh, kiến trúc Nhật hiện đại',
+    specs: {
+      landWidth: 9,
+      landDepth: 14,
+      landArea: 126,
+      buildingArea: 90,
+      floors: 2,
+      totalFloorArea: 180,
+      bedrooms: 3,
+      bathrooms: 2,
+      style: 'minimalist',
+      roofType: 'flat',
+      roofColor: '#7c848d',
+      exteriorWallColor: '#e5d9c5',
+      gateType: 'wood-slat',
+    },
+    accentGradient: 'from-stone-700 to-neutral-900',
   },
 ];
+
+export const HOUSE_TEMPLATES: HouseTemplate[] = TEMPLATE_SEEDS.map((seed) => {
+  const fullSpecs = createDefaultSpecs(seed.specs);
+  const tier = seed.costTier ?? 'standard';
+  const cost = estimateConstructionCost(fullSpecs, createDefaultCostSettings(tier), []);
+  return {
+    id: seed.id,
+    name: seed.name,
+    category: seed.category,
+    categoryLabel: seed.categoryLabel,
+    subtitle: seed.subtitle,
+    specs: fullSpecs,
+    costTier: tier,
+    estimatedCostLabel: formatVnd(cost.totalCost),
+    accentGradient: seed.accentGradient,
+    create: (customName?: string) => generateHouseFromSpecs(customName || seed.name, fullSpecs, tier),
+  };
+});
 
 export function createEmptyProject(name = 'Thiết kế nhà mới'): ProjectData {
   return {
     id: `proj_${Date.now().toString(36)}`,
     name,
     updatedAt: new Date().toISOString(),
+    specs: createDefaultSpecs(),
+    costSettings: createDefaultCostSettings('standard'),
     walls: [],
     openings: [],
     rooms: [],

@@ -1,50 +1,57 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Box,
-  Columns2,
+  Calculator,
+  Cloud,
   Download,
   FolderOpen,
   HelpCircle,
   Home,
   Image,
   LayoutGrid,
-  Menu,
+  LogIn,
+  LogOut,
+  PlusCircle,
   Redo2,
   Save,
-  Square,
   Undo2,
   Upload,
+  User,
 } from 'lucide-react';
+import { useAuthStore } from '../../store/useAuthStore';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
+import type { ViewMode } from '../../types/floorplan';
+import { estimateConstructionCost, formatVnd } from '../../utils/costEstimator';
 import { triggerExport2D, triggerExport3D } from '../../utils/exportRegistry';
-import { formatArea, totalFloorArea } from '../../utils/geometry';
 import { exportProjectJson, isValidProjectData } from '../../utils/storage';
 
-interface TopBarProps {
-  onToggleMobileSidebar: () => void;
-}
+export const TopBar: React.FC = () => {
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileSidebar }) => {
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+
   const project = useFloorPlanStore((s) => s.project);
   const viewMode = useFloorPlanStore((s) => s.viewMode);
   const pastCount = useFloorPlanStore((s) => s.past.length);
   const futureCount = useFloorPlanStore((s) => s.future.length);
+  const cloudSyncing = useFloorPlanStore((s) => s.cloudSyncing);
 
-  const setViewMode = useFloorPlanStore((s) => s.setViewMode);
   const setProjectName = useFloorPlanStore((s) => s.setProjectName);
+  const setViewMode = useFloorPlanStore((s) => s.setViewMode);
   const undo = useFloorPlanStore((s) => s.undo);
   const redo = useFloorPlanStore((s) => s.redo);
-  const setActiveModal = useFloorPlanStore((s) => s.setActiveModal);
   const saveToLibrary = useFloorPlanStore((s) => s.saveToLibrary);
+  const setActiveModal = useFloorPlanStore((s) => s.setActiveModal);
   const importProject = useFloorPlanStore((s) => s.importProject);
   const showToast = useFloorPlanStore((s) => s.showToast);
 
-  const [exportOpen, setExportOpen] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const costSummary = useMemo(
+    () => estimateConstructionCost(project.specs, project.costSettings, project.furniture),
+    [project.specs, project.costSettings, project.furniture],
+  );
 
-  const totalArea = totalFloorArea(project.rooms);
-
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -54,242 +61,255 @@ export const TopBar: React.FC<TopBarProps> = ({ onToggleMobileSidebar }) => {
         if (isValidProjectData(parsed)) {
           importProject(parsed);
         } else {
-          showToast('File JSON không đúng định dạng dự án thiết kế nhà', 'error');
+          showToast('Tệp JSON không đúng định dạng dự án', 'error');
         }
       } catch {
-        showToast('Không thể đọc file JSON này', 'error');
+        showToast('Không thể đọc tệp JSON', 'error');
       }
     };
     reader.readAsText(file);
     e.target.value = '';
-    setExportOpen(false);
-  };
-
-  const handleExport2D = () => {
-    setExportOpen(false);
-    if (viewMode === '3d') {
-      setViewMode('2d');
-      setTimeout(() => triggerExport2D(), 250);
-    } else {
-      triggerExport2D();
-    }
-  };
-
-  const handleExport3D = () => {
-    setExportOpen(false);
-    if (viewMode === '2d') {
-      setViewMode('3d');
-      setTimeout(() => triggerExport3D(), 550);
-    } else {
-      triggerExport3D();
-    }
   };
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 shadow-2xs">
-      {/* Left: Mobile menu + Brand + Project Name */}
+    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-2.5 shadow-2xs sm:px-3">
+      {/* Brand + Project Name */}
       <div className="flex min-w-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={onToggleMobileSidebar}
-          aria-label="Mở thanh công cụ"
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-sky-400 shadow-xs">
-            <Home className="h-4.5 w-4.5" />
-          </div>
-          <div className="hidden leading-tight sm:block">
-            <span className="block text-sm font-bold tracking-tight text-slate-900">
-              Thiết Kế Nhà 3D
-            </span>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-sm">
+          <Home className="h-5 w-5" />
+        </div>
+        <div className="hidden leading-tight xl:block">
+          <div className="text-sm font-bold tracking-tight text-slate-900">Thiết Kế Nhà 3D</div>
+          <div className="text-[11px] font-medium text-slate-500">
+            {project.specs.floors} tầng • {project.specs.totalFloorArea} m² sàn
           </div>
         </div>
-
-        <div className="mx-1 hidden h-5 w-px bg-slate-200 md:block" />
-
         <input
           type="text"
           value={project.name}
           onChange={(e) => setProjectName(e.target.value)}
           aria-label="Tên dự án"
-          className="w-32 truncate rounded-lg border border-transparent bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 transition hover:border-slate-200 focus:border-indigo-500 focus:bg-white focus:outline-none sm:w-44 md:w-52"
+          className="w-28 truncate rounded-lg border border-transparent bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-200/70 focus:border-indigo-400 focus:bg-white focus:outline-none sm:w-44 sm:text-sm"
         />
-
-        <span className="hidden rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 xl:inline-flex">
-          Tổng: {formatArea(totalArea)}
-        </span>
       </div>
 
       {/* Center: 2D / 3D / Split Switcher */}
-      <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5">
-        <button
-          type="button"
-          onClick={() => setViewMode('2d')}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-            viewMode === '2d'
-              ? 'bg-white text-indigo-600 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Square className="h-3.5 w-3.5" />
-          <span>2D</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('3d')}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-            viewMode === '3d'
-              ? 'bg-white text-indigo-600 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Box className="h-3.5 w-3.5" />
-          <span>3D</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('split')}
-          className={`hidden items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition md:flex ${
-            viewMode === 'split'
-              ? 'bg-white text-indigo-600 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Columns2 className="h-3.5 w-3.5" />
-          <span>2D + 3D</span>
-        </button>
+      <div className="flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5">
+        {(
+          [
+            { id: '2d', label: '2D' },
+            { id: '3d', label: '3D' },
+            { id: 'split', label: '2D + 3D' },
+          ] as Array<{ id: ViewMode; label: string }>
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setViewMode(m.id)}
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition sm:px-3 ${
+              viewMode === m.id
+                ? 'bg-white text-indigo-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            } ${m.id === 'split' ? 'hidden md:inline-flex' : ''}`}
+          >
+            {m.label}
+          </button>
+        ))}
       </div>
 
-      {/* Right: Undo/Redo + Templates + Projects + Export + Help */}
-      <div className="flex items-center gap-1">
-        <div className="hidden items-center gap-0.5 sm:flex">
+      {/* Right Actions */}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        {/* New Project (Spec-first Wizard) */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('new-project')}
+          className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+          title="Tạo dự án mới từ thông số đất và nhà"
+        >
+          <PlusCircle className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Dự án mới</span>
+        </button>
+
+        {/* Templates (22+) */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('templates')}
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          title="Kho 22+ mẫu nhà đẹp"
+        >
+          <LayoutGrid className="h-3.5 w-3.5 text-indigo-600" />
+          <span className="hidden lg:inline">Mẫu nhà</span>
+        </button>
+
+        {/* Cost Estimator pill */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('cost')}
+          className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          title="Xem chi tiết dự toán chi phí xây dựng"
+        >
+          <Calculator className="h-3.5 w-3.5 text-emerald-600" />
+          <span className="hidden md:inline">{formatVnd(costSummary.totalCost)}</span>
+        </button>
+
+        {/* Undo / Redo */}
+        <div className="hidden items-center rounded-lg border border-slate-200 bg-white sm:flex">
           <button
             type="button"
             onClick={undo}
             disabled={pastCount === 0}
             title="Hoàn tác (Ctrl+Z)"
-            className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+            className="p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-35"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 className="h-3.5 w-3.5" />
           </button>
+          <div className="h-4 w-px bg-slate-200" />
           <button
             type="button"
             onClick={redo}
             disabled={futureCount === 0}
             title="Làm lại (Ctrl+Y)"
-            className="rounded-lg p-2 text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+            className="p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-35"
           >
-            <Redo2 className="h-4 w-4" />
+            <Redo2 className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setActiveModal('templates')}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-        >
-          <LayoutGrid className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Mẫu nhà</span>
-        </button>
-
+        {/* My Projects */}
         <button
           type="button"
           onClick={() => setActiveModal('projects')}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          title="Dự án của tôi"
         >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Dự án</span>
+          <FolderOpen className="h-3.5 w-3.5 text-amber-600" />
+          <span className="hidden xl:inline">Dự án</span>
         </button>
 
+        {/* Save */}
         <button
           type="button"
-          onClick={saveToLibrary}
-          title="Lưu nhanh dự án hiện tại"
-          className="hidden items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 sm:flex"
+          onClick={() => void saveToLibrary(user?.uid)}
+          disabled={cloudSyncing}
+          className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          title={user ? 'Lưu lên Cloud Firestore' : 'Lưu vào trình duyệt'}
         >
-          <Save className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">Lưu</span>
+          {user ? <Cloud className="h-3.5 w-3.5 text-sky-600" /> : <Save className="h-3.5 w-3.5" />}
+          <span className="hidden xl:inline">{cloudSyncing ? 'Đang lưu...' : 'Lưu'}</span>
         </button>
 
-        {/* Export / Import dropdown */}
+        {/* Export Menu */}
         <div className="relative">
           <button
             type="button"
-            onClick={() => setExportOpen((o) => !o)}
-            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+            onClick={() => setExportMenuOpen((v) => !v)}
+            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            title="Xuất ảnh PNG / Xuất-nhập JSON"
           >
             <Download className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Xuất</span>
           </button>
 
-          {exportOpen && (
+          {exportMenuOpen && (
             <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setExportOpen(false)}
-              />
-              <div className="absolute right-0 z-50 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+              <div className="fixed inset-0 z-40" onClick={() => setExportMenuOpen(false)} />
+              <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
                 <button
                   type="button"
-                  onClick={handleExport2D}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    if (!triggerExport2D()) {
+                      showToast('Chuyển sang chế độ 2D hoặc 2D+3D để xuất ảnh 2D', 'info');
+                    }
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <Image className="h-4 w-4 text-indigo-600" />
                   Xuất ảnh mặt bằng 2D (PNG)
                 </button>
                 <button
                   type="button"
-                  onClick={handleExport3D}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    if (!triggerExport3D()) {
+                      showToast('Chuyển sang chế độ 3D hoặc 2D+3D để xuất ảnh 3D', 'info');
+                    }
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
-                  <Box className="h-4 w-4 text-emerald-600" />
+                  <Image className="h-4 w-4 text-emerald-600" />
                   Xuất ảnh phối cảnh 3D (PNG)
                 </button>
                 <div className="my-1 h-px bg-slate-100" />
                 <button
                   type="button"
                   onClick={() => {
+                    setExportMenuOpen(false);
                     exportProjectJson(project);
-                    showToast('Đã xuất file dự án JSON', 'success');
-                    setExportOpen(false);
+                    showToast('Đã tải xuống tệp dự án JSON', 'success');
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <Download className="h-4 w-4 text-slate-500" />
-                  Xuất file dự án (.JSON)
+                  Xuất tệp dự án (.json)
                 </button>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <Upload className="h-4 w-4 text-slate-500" />
-                  Nhập file dự án (.JSON)
+                  Nhập tệp dự án (.json)
                 </button>
               </div>
             </>
           )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImportJson}
-            className="hidden"
-          />
         </div>
+
+        {/* Account / Auth button */}
+        {user ? (
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            title={`Đang đăng nhập: ${user.email || user.displayName} (Bấm để đăng xuất)`}
+          >
+            <User className="h-3.5 w-3.5" />
+            <span className="hidden max-w-[85px] truncate sm:inline">
+              {user.displayName || user.email?.split('@')[0]}
+            </span>
+            <LogOut className="h-3 w-3 opacity-70" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveModal('auth')}
+            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            title="Đăng nhập Google / Email để đồng bộ dự án lên đám mây"
+          >
+            <LogIn className="h-3.5 w-3.5 text-indigo-600" />
+            <span className="hidden sm:inline">Đăng nhập</span>
+          </button>
+        )}
 
         <button
           type="button"
           onClick={() => setActiveModal('shortcuts')}
-          title="Phím tắt & Hướng dẫn"
-          className="hidden rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 sm:flex"
+          title="Phím tắt & hướng dẫn"
+          className="hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 sm:inline-flex"
         >
           <HelpCircle className="h-4 w-4" />
         </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={handleImportFile}
+        />
       </div>
     </header>
   );

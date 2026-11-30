@@ -1,460 +1,696 @@
-import React from 'react';
-import { Copy, FlipHorizontal2, RotateCw, SlidersHorizontal, Trash2 } from 'lucide-react';
+import React, { useMemo } from 'react';
+import {
+  Calculator,
+  Copy,
+  FlipHorizontal,
+  Home,
+  RotateCw,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import {
   FLOOR_MATERIALS,
   FURNITURE_COLOR_SWATCHES,
+  HOUSE_STYLES,
+  ORIENTATIONS,
+  ROOM_FUNCTIONS,
   WALL_COLOR_SWATCHES,
 } from '../../constants/app';
+import { getCatalogItem } from '../../data/furnitureCatalog';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
-import type { OpeningType } from '../../types/floorplan';
-import { formatArea, formatMeters, polygonArea, totalFloorArea, wallLength } from '../../utils/geometry';
+import type { FloorMaterialId, HouseStyle, OpeningType, Orientation, RoomFunction } from '../../types/floorplan';
+import { estimateConstructionCost, formatVnd } from '../../utils/costEstimator';
+import { formatArea, formatMeters, polygonArea, wallLength } from '../../utils/geometry';
 
-const OPENING_TYPES: Array<{ id: OpeningType; label: string }> = [
-  { id: 'door-single', label: 'Cửa đơn 1 cánh' },
-  { id: 'door-double', label: 'Cửa chính 2 cánh' },
-  { id: 'door-sliding', label: 'Cửa kính trượt' },
-  { id: 'window-standard', label: 'Cửa sổ tiêu chuẩn' },
-  { id: 'window-wide', label: 'Cửa sổ rộng' },
+const OPENING_TYPE_OPTIONS: Array<{ id: OpeningType; label: string }> = [
+  { id: 'door-single', label: 'Cửa gỗ 1 cánh' },
+  { id: 'door-double', label: 'Cửa chính 2 cánh gỗ' },
+  { id: 'door-glass-wood', label: 'Cửa gỗ kính hiện đại' },
+  { id: 'door-steel', label: 'Cửa thép vân gỗ' },
+  { id: 'door-sliding', label: 'Cửa kính lùa Xingfa' },
+  { id: 'door-arch', label: 'Cửa vòm Tân cổ điển' },
+  { id: 'window-standard', label: 'Cửa sổ kính tiêu chuẩn' },
+  { id: 'window-wide', label: 'Cửa sổ panorama rộng' },
+  { id: 'window-arch', label: 'Cửa sổ vòm cổ điển' },
 ];
 
 export const RightInspector: React.FC = () => {
   const project = useFloorPlanStore((s) => s.project);
   const selection = useFloorPlanStore((s) => s.selection);
 
+  const updateSpecs = useFloorPlanStore((s) => s.updateSpecs);
   const updateWall = useFloorPlanStore((s) => s.updateWall);
   const updateOpening = useFloorPlanStore((s) => s.updateOpening);
   const updateRoom = useFloorPlanStore((s) => s.updateRoom);
   const updateFurniture = useFloorPlanStore((s) => s.updateFurniture);
   const duplicateFurniture = useFloorPlanStore((s) => s.duplicateFurniture);
   const deleteSelected = useFloorPlanStore((s) => s.deleteSelected);
+  const setActiveModal = useFloorPlanStore((s) => s.setActiveModal);
 
-  const selectedWall =
-    selection?.type === 'wall' ? project.walls.find((w) => w.id === selection.id) : null;
-  const selectedOpening =
-    selection?.type === 'opening' ? project.openings.find((o) => o.id === selection.id) : null;
-  const selectedRoom =
-    selection?.type === 'room' ? project.rooms.find((r) => r.id === selection.id) : null;
-  const selectedFurniture =
-    selection?.type === 'furniture'
-      ? project.furniture.find((f) => f.id === selection.id)
-      : null;
+  const costSummary = useMemo(
+    () => estimateConstructionCost(project.specs, project.costSettings, project.furniture),
+    [project.specs, project.costSettings, project.furniture],
+  );
 
-  return (
-    <aside className="hidden h-full w-68 shrink-0 flex-col border-l border-slate-200 bg-white xl:flex">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-        <span className="flex items-center gap-2 text-xs font-bold tracking-wide text-slate-800 uppercase">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-600" />
-          Thuộc tính
-        </span>
-        {selection && (
-          <button
-            type="button"
-            onClick={deleteSelected}
-            title="Xóa đối tượng đang chọn (Delete)"
-            className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-600 transition hover:bg-red-100"
-          >
-            <Trash2 className="h-3 w-3" />
-            Xóa
-          </button>
-        )}
-      </div>
+  // DEFAULT PANEL: House Specs + Live Cost Summary
+  if (!selection) {
+    return (
+      <aside className="flex h-full w-72 shrink-0 flex-col border-l border-slate-200 bg-white">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+          <Home className="h-4 w-4 text-indigo-600" />
+          <h2 className="text-xs font-bold tracking-wider text-slate-700 uppercase">
+            Thông số ngôi nhà
+          </h2>
+        </div>
 
-      <div className="flex-1 overflow-y-auto p-4">
-        {/* WALL INSPECTOR */}
-        {selectedWall && (
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs font-bold text-slate-900">Bức tường</p>
-              <p className="text-[11px] text-slate-500">
-                Chiều dài: <strong className="text-slate-800">{formatMeters(wallLength(selectedWall))}</strong>
-              </p>
+        <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
+          {/* Quick Specs Controls */}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Số tầng (1–5)</span>
+                <select
+                  value={project.specs.floors}
+                  onChange={(e) => updateSpecs({ floors: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 font-semibold text-slate-800"
+                >
+                  {[1, 2, 3, 4, 5].map((f) => (
+                    <option key={f} value={f}>
+                      {f} tầng
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Tổng sàn (m²)</span>
+                <input
+                  type="number"
+                  min={20}
+                  max={2500}
+                  value={project.specs.totalFloorArea}
+                  onChange={(e) =>
+                    updateSpecs({ totalFloorArea: Math.max(20, Number(e.target.value)) }, false)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-semibold text-slate-800"
+                />
+              </label>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-600">Chiều cao tường</span>
-                <span className="font-semibold text-slate-800">{selectedWall.height.toFixed(2)} m</span>
-              </div>
-              <input
-                type="range"
-                min={1.8}
-                max={4.2}
-                step={0.1}
-                value={selectedWall.height}
-                onChange={(e) =>
-                  updateWall(selectedWall.id, { height: Number(e.target.value) }, false)
-                }
-                className="w-full accent-indigo-600"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Rộng đất (m)</span>
+                <input
+                  type="number"
+                  min={3.5}
+                  max={60}
+                  step={0.5}
+                  value={project.specs.landWidth}
+                  onChange={(e) =>
+                    updateSpecs({ landWidth: Math.max(3.5, Number(e.target.value)) }, false)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-medium"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Dài đất (m)</span>
+                <input
+                  type="number"
+                  min={6}
+                  max={80}
+                  step={0.5}
+                  value={project.specs.landDepth}
+                  onChange={(e) =>
+                    updateSpecs({ landDepth: Math.max(6, Number(e.target.value)) }, false)
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-medium"
+                />
+              </label>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-600">Độ dày tường</span>
-                <span className="font-semibold text-slate-800">
-                  {Math.round(selectedWall.thickness * 100)} cm
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.1}
-                max={0.35}
-                step={0.02}
-                value={selectedWall.thickness}
-                onChange={(e) =>
-                  updateWall(selectedWall.id, { thickness: Number(e.target.value) }, false)
-                }
-                className="w-full accent-indigo-600"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-slate-600">Màu sơn tường</span>
-              <div className="grid grid-cols-4 gap-2">
-                {WALL_COLOR_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.hex}
-                    type="button"
-                    title={sw.name}
-                    onClick={() => updateWall(selectedWall.id, { color: sw.hex })}
-                    className={`h-8 rounded-lg border transition ${
-                      selectedWall.color === sw.hex
-                        ? 'border-indigo-600 ring-2 ring-indigo-300'
-                        : 'border-slate-300 hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: sw.hex }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* OPENING INSPECTOR */}
-        {selectedOpening && (
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs font-bold text-slate-900">
-                {selectedOpening.type.startsWith('window') ? 'Cửa sổ' : 'Cửa đi'}
-              </p>
-              <p className="text-[11px] text-slate-500">Tự động khoét lỗ trên tường 3D</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-600">Loại cửa</label>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-slate-600">Phong cách kiến trúc</span>
               <select
-                value={selectedOpening.type}
-                onChange={(e) => {
-                  const nextType = e.target.value as OpeningType;
-                  const isWin = nextType.startsWith('window');
-                  updateOpening(selectedOpening.id, {
-                    type: nextType,
-                    sillHeight: isWin ? Math.max(0.7, selectedOpening.sillHeight) : 0,
-                    height: isWin ? 1.35 : 2.1,
-                  });
-                }}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                value={project.specs.style}
+                onChange={(e) => updateSpecs({ style: e.target.value as HouseStyle })}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-800"
               >
-                {OPENING_TYPES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
+                {HOUSE_STYLES.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-600">Chiều rộng</span>
-                <span className="font-semibold text-slate-800">{selectedOpening.width.toFixed(2)} m</span>
-              </div>
-              <input
-                type="range"
-                min={0.6}
-                max={3.0}
-                step={0.05}
-                value={selectedOpening.width}
-                onChange={(e) =>
-                  updateOpening(selectedOpening.id, { width: Number(e.target.value) }, false)
-                }
-                className="w-full accent-indigo-600"
-              />
-            </div>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-slate-600">Hướng nhà</span>
+              <select
+                value={project.specs.orientation}
+                onChange={(e) => updateSpecs({ orientation: e.target.value as Orientation })}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-800"
+              >
+                {ORIENTATIONS.map((o) => (
+                  <option key={o} value={o}>
+                    Hướng {o}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-600">Chiều cao</span>
-                <span className="font-semibold text-slate-800">{selectedOpening.height.toFixed(2)} m</span>
-              </div>
-              <input
-                type="range"
-                min={0.6}
-                max={2.5}
-                step={0.05}
-                value={selectedOpening.height}
-                onChange={(e) =>
-                  updateOpening(selectedOpening.id, { height: Number(e.target.value) }, false)
-                }
-                className="w-full accent-indigo-600"
-              />
+          {/* Live Construction Cost Card */}
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-800 uppercase">
+                <Calculator className="h-3.5 w-3.5" />
+                Dự toán xây dựng 2026
+              </span>
             </div>
+            <div className="mt-1 text-lg font-extrabold text-emerald-950">
+              {formatVnd(costSummary.totalCost)}
+            </div>
+            <div className="mt-1 text-[11px] text-emerald-800">
+              {project.specs.totalFloorArea} m² sàn • {project.furniture.length} món nội thất
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveModal('cost')}
+              className="mt-2.5 w-full rounded-lg bg-emerald-600 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              Xem bảng chi tiết & Chỉnh đơn giá
+            </button>
+            <p className="mt-1.5 text-[10px] leading-snug text-emerald-800/80">
+              Chi phí ước tính tham khảo, không phải báo giá thi công.
+            </p>
+          </div>
 
-            {selectedOpening.type.startsWith('window') ? (
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-600">Độ cao bậu cửa sổ</span>
-                  <span className="font-semibold text-slate-800">
-                    {selectedOpening.sillHeight.toFixed(2)} m
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
+            <p className="font-semibold text-slate-700">Mẹo chỉnh sửa nhanh:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              <li>Bấm vào tường, cửa, phòng hoặc đồ nội thất trong 2D/3D để sửa chi tiết.</li>
+              <li>Bật <b>Tường trong suốt</b> ở thanh dưới 3D để nhìn xuyên tường xem nội thất.</li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="flex h-full w-72 shrink-0 flex-col border-l border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 text-indigo-600" />
+          <h2 className="text-xs font-bold tracking-wider text-slate-700 uppercase">
+            {selection.type === 'wall' && 'Thuộc tính tường'}
+            {selection.type === 'opening' && 'Thuộc tính cửa'}
+            {selection.type === 'room' && 'Thuộc tính phòng'}
+            {selection.type === 'furniture' && 'Thuộc tính nội thất'}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={deleteSelected}
+          title="Xóa đối tượng (Delete)"
+          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs">
+        {/* WALL INSPECTOR */}
+        {selection.type === 'wall' &&
+          (() => {
+            const wall = project.walls.find((w) => w.id === selection.id);
+            if (!wall) return null;
+            return (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                  <span className="text-slate-500">Chiều dài tường</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {formatMeters(wallLength(wall))}
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={0.3}
-                  max={1.6}
-                  step={0.05}
-                  value={selectedOpening.sillHeight}
-                  onChange={(e) =>
-                    updateOpening(selectedOpening.id, { sillHeight: Number(e.target.value) }, false)
-                  }
-                  className="w-full accent-indigo-600"
-                />
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => updateOpening(selectedOpening.id, { flip: !selectedOpening.flip })}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                <FlipHorizontal2 className="h-3.5 w-3.5" />
-                Đổi chiều mở cánh cửa
-              </button>
-            )}
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="font-medium text-slate-600">Vị trí dọc theo tường</span>
-                <span className="font-semibold text-slate-800">
-                  {Math.round(selectedOpening.position * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.1}
-                max={0.9}
-                step={0.01}
-                value={selectedOpening.position}
-                onChange={(e) =>
-                  updateOpening(selectedOpening.id, { position: Number(e.target.value) }, false)
-                }
-                className="w-full accent-indigo-600"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* ROOM INSPECTOR */}
-        {selectedRoom && (
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs font-bold text-slate-900">Thông tin phòng</p>
-              <p className="text-[11px] text-slate-500">
-                Diện tích: <strong className="text-indigo-600">{formatArea(polygonArea(selectedRoom.points))}</strong>
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-600">Tên phòng</label>
-              <input
-                type="text"
-                value={selectedRoom.name}
-                onChange={(e) => updateRoom(selectedRoom.id, { name: e.target.value }, false)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-slate-600">Vật liệu lát sàn 3D</span>
-              <div className="space-y-1.5">
-                {FLOOR_MATERIALS.map((mat) => {
-                  const active = selectedRoom.floorMaterial === mat.id;
-                  return (
-                    <button
-                      key={mat.id}
-                      type="button"
-                      onClick={() => updateRoom(selectedRoom.id, { floorMaterial: mat.id })}
-                      className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition ${
-                        active
-                          ? 'border-indigo-500 bg-indigo-50/70'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
-                    >
-                      <span
-                        className="h-6 w-6 shrink-0 rounded-md border border-slate-300/70"
-                        style={{ backgroundColor: mat.previewColor }}
-                      />
-                      <span className="text-xs font-medium text-slate-800">{mat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* FURNITURE INSPECTOR */}
-        {selectedFurniture && (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold text-slate-900">{selectedFurniture.name}</p>
-                <p className="text-[11px] text-slate-500">
-                  {selectedFurniture.width.toFixed(2)} × {selectedFurniture.depth.toFixed(2)} ×{' '}
-                  {selectedFurniture.height.toFixed(2)} m
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => duplicateFurniture(selectedFurniture.id)}
-                title="Nhân bản món nội thất"
-                className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                <Copy className="h-3 w-3" />
-                Nhân bản
-              </button>
-            </div>
-
-            {/* Rotation */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-600">Góc xoay</span>
-                <span className="font-semibold text-slate-800">{selectedFurniture.rotation}°</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={355}
-                step={5}
-                value={selectedFurniture.rotation}
-                onChange={(e) =>
-                  updateFurniture(
-                    selectedFurniture.id,
-                    { rotation: Number(e.target.value) },
-                    false,
-                  )
-                }
-                className="w-full accent-indigo-600"
-              />
-              <div className="grid grid-cols-3 gap-1">
-                {[
-                  { label: '-45°', delta: -45 },
-                  { label: '+45°', delta: 45 },
-                  { label: '+90°', delta: 90 },
-                ].map((btn) => (
-                  <button
-                    key={btn.label}
-                    type="button"
-                    onClick={() =>
-                      updateFurniture(selectedFurniture.id, {
-                        rotation: (selectedFurniture.rotation + btn.delta + 360) % 360,
-                      })
-                    }
-                    className="flex items-center justify-center gap-1 rounded-lg bg-slate-100 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
-                  >
-                    <RotateCw className="h-3 w-3" />
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Dimensions */}
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { key: 'width', label: 'Rộng (m)' },
-                  { key: 'depth', label: 'Sâu (m)' },
-                  { key: 'height', label: 'Cao (m)' },
-                ] as const
-              ).map(({ key, label }) => (
-                <div key={key}>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                    {label}
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Chiều cao tường</span>
+                    <span className="font-mono">{wall.height.toFixed(2)} m</span>
                   </label>
                   <input
-                    type="number"
-                    min={0.2}
-                    max={6}
-                    step={0.05}
-                    value={selectedFurniture[key]}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      if (v >= 0.2 && v <= 6) {
-                        updateFurniture(selectedFurniture.id, { [key]: v });
+                    type="range"
+                    min={2.2}
+                    max={4.2}
+                    step={0.1}
+                    value={wall.height}
+                    onChange={(e) =>
+                      updateWall(wall.id, { height: Number(e.target.value) }, false)
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Độ dày tường</span>
+                    <span className="font-mono">{(wall.thickness * 100).toFixed(0)} cm</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.35}
+                    step={0.02}
+                    value={wall.thickness}
+                    onChange={(e) =>
+                      updateWall(wall.id, { thickness: Number(e.target.value) }, false)
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between font-medium text-slate-700">
+                    <span>Sơn mặt ngoài tường này</span>
+                    <input
+                      type="color"
+                      value={wall.exteriorColor || wall.color}
+                      onChange={(e) =>
+                        updateWall(wall.id, { exteriorColor: e.target.value }, false)
                       }
-                    }}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                      className="h-5 w-7 cursor-pointer rounded border border-slate-300"
+                    />
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {WALL_COLOR_SWATCHES.slice(0, 18).map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.name}
+                        onClick={() => updateWall(wall.id, { exteriorColor: c.hex })}
+                        className={`h-6 rounded border-2 ${
+                          (wall.exteriorColor || wall.color).toLowerCase() === c.hex.toLowerCase()
+                            ? 'border-indigo-600'
+                            : 'border-slate-200'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between font-medium text-slate-700">
+                    <span>Sơn mặt trong tường này</span>
+                    <input
+                      type="color"
+                      value={wall.color}
+                      onChange={(e) => updateWall(wall.id, { color: e.target.value }, false)}
+                      className="h-5 w-7 cursor-pointer rounded border border-slate-300"
+                    />
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {WALL_COLOR_SWATCHES.slice(0, 18).map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.name}
+                        onClick={() => updateWall(wall.id, { color: c.hex })}
+                        className={`h-6 rounded border-2 ${
+                          wall.color.toLowerCase() === c.hex.toLowerCase()
+                            ? 'border-indigo-600'
+                            : 'border-slate-200'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+        {/* OPENING INSPECTOR (6+ door styles & 3 window styles) */}
+        {selection.type === 'opening' &&
+          (() => {
+            const op = project.openings.find((o) => o.id === selection.id);
+            if (!op) return null;
+            const isWindow = op.type.startsWith('window');
+            return (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Mẫu cửa / cửa sổ</label>
+                  <select
+                    value={op.type}
+                    onChange={(e) => updateOpening(op.id, { type: e.target.value as OpeningType })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+                  >
+                    {OPENING_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Chiều rộng</span>
+                    <span className="font-mono">{op.width.toFixed(2)} m</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={3.0}
+                    step={0.05}
+                    value={op.width}
+                    onChange={(e) => updateOpening(op.id, { width: Number(e.target.value) }, false)}
+                    className="w-full accent-indigo-600"
                   />
                 </div>
-              ))}
-            </div>
 
-            {/* Color picker */}
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-slate-600">Màu sắc chính</span>
-              <div className="grid grid-cols-6 gap-1.5">
-                {FURNITURE_COLOR_SWATCHES.map((hex) => (
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Chiều cao</span>
+                    <span className="font-mono">{op.height.toFixed(2)} m</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={2.6}
+                    step={0.05}
+                    value={op.height}
+                    onChange={(e) =>
+                      updateOpening(op.id, { height: Number(e.target.value) }, false)
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+
+                {isWindow && (
+                  <div>
+                    <label className="mb-1 flex justify-between font-medium text-slate-700">
+                      <span>Bệ cửa sổ cách sàn</span>
+                      <span className="font-mono">{op.sillHeight.toFixed(2)} m</span>
+                    </label>
+                    <input
+                      type="range"
+                      min={0.4}
+                      max={1.5}
+                      step={0.05}
+                      value={op.sillHeight}
+                      onChange={(e) =>
+                        updateOpening(op.id, { sillHeight: Number(e.target.value) }, false)
+                      }
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Vị trí dọc tường</span>
+                    <span className="font-mono">{Math.round(op.position * 100)}%</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.9}
+                    step={0.02}
+                    value={op.position}
+                    onChange={(e) =>
+                      updateOpening(op.id, { position: Number(e.target.value) }, false)
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                </div>
+
+                {!isWindow && (
                   <button
-                    key={hex}
                     type="button"
-                    onClick={() => updateFurniture(selectedFurniture.id, { color: hex })}
-                    className={`h-7 rounded-lg border transition ${
-                      selectedFurniture.color.toLowerCase() === hex.toLowerCase()
-                        ? 'border-indigo-600 ring-2 ring-indigo-300'
-                        : 'border-slate-300 hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: hex }}
+                    onClick={() => updateOpening(op.id, { flip: !op.flip })}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-2 font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    <FlipHorizontal className="h-4 w-4" />
+                    Đảo chiều mở cửa
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
+        {/* ROOM INSPECTOR (Name, Function, Floor Material, Room Wall Color) */}
+        {selection.type === 'room' &&
+          (() => {
+            const room = project.rooms.find((r) => r.id === selection.id);
+            if (!room) return null;
+            return (
+              <div className="space-y-3.5">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Tên phòng</label>
+                  <input
+                    type="text"
+                    value={room.name}
+                    onChange={(e) => updateRoom(room.id, { name: e.target.value }, false)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
                   />
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+                </div>
 
-        {/* EMPTY STATE */}
-        {!selection && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-              <p className="text-xs font-bold text-slate-800">Tổng quan ngôi nhà</p>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                  <span className="block text-[10px] text-slate-400">Tổng diện tích</span>
-                  <strong className="text-indigo-600">{formatArea(totalFloorArea(project.rooms))}</strong>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Chức năng phòng</label>
+                  <select
+                    value={room.functionType || 'living'}
+                    onChange={(e) => {
+                      const fn = e.target.value as RoomFunction;
+                      const match = ROOM_FUNCTIONS.find((item) => item.id === fn);
+                      updateRoom(room.id, {
+                        functionType: fn,
+                        name: match ? match.name : room.name,
+                      });
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800"
+                  >
+                    {ROOM_FUNCTIONS.map((rf) => (
+                      <option key={rf.id} value={rf.id}>
+                        {rf.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                  <span className="block text-[10px] text-slate-400">Số phòng</span>
-                  <strong className="text-slate-800">{project.rooms.length} phòng</strong>
+
+                <div className="flex items-center justify-between rounded-lg bg-indigo-50 px-3 py-2">
+                  <span className="font-medium text-indigo-700">Diện tích sàn</span>
+                  <span className="font-mono font-bold text-indigo-950">
+                    {formatArea(polygonArea(room.points))}
+                  </span>
                 </div>
-                <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                  <span className="block text-[10px] text-slate-400">Số bức tường</span>
-                  <strong className="text-slate-800">{project.walls.length} đoạn</strong>
-                </div>
-                <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200/70">
-                  <span className="block text-[10px] text-slate-400">Nội thất</span>
-                  <strong className="text-slate-800">{project.furniture.length} món</strong>
+
+                <div>
+                  <div className="mb-1.5 font-medium text-slate-700">Vật liệu sàn (8 mẫu)</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {FLOOR_MATERIALS.map((mat) => (
+                      <button
+                        key={mat.id}
+                        type="button"
+                        onClick={() =>
+                          updateRoom(room.id, { floorMaterial: mat.id as FloorMaterialId })
+                        }
+                        className={`flex items-center gap-2 rounded-lg border p-2 text-left transition ${
+                          room.floorMaterial === mat.id
+                            ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className="h-5 w-5 shrink-0 rounded border border-black/10"
+                          style={{ backgroundColor: mat.previewColor }}
+                        />
+                        <span className="truncate text-[11px] font-medium">{mat.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
+            );
+          })()}
 
-            <div className="space-y-2 text-[11px] leading-relaxed text-slate-500">
-              <p className="font-semibold text-slate-700">Mẹo thao tác nhanh:</p>
-              <ul className="list-disc space-y-1 pl-4">
-                <li>Nhấp vào tường, phòng, cửa hoặc nội thất để chỉnh sửa kích thước & màu sắc tại đây.</li>
-                <li>Giữ phím <kbd className="rounded bg-slate-100 px-1 font-mono text-[10px]">Space</kbd> + kéo chuột để trượt khung nhìn 2D.</li>
-                <li>Chuyển sang chế độ <strong>3D</strong> hoặc <strong>2D + 3D</strong> để xem ngay nhà thật theo thời gian thực.</li>
-              </ul>
-            </div>
-          </div>
-        )}
+        {/* FURNITURE INSPECTOR (3 Color/Material Variants + Dimensions + Rotation) */}
+        {selection.type === 'furniture' &&
+          (() => {
+            const item = project.furniture.find((f) => f.id === selection.id);
+            if (!item) return null;
+            const catalog = getCatalogItem(item.type);
+            return (
+              <div className="space-y-3.5">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Tên món đồ</label>
+                  <input
+                    type="text"
+                    value={item.name}
+                    onChange={(e) => updateFurniture(item.id, { name: e.target.value }, false)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  />
+                </div>
+
+                {/* Material / Color Variants from Catalog */}
+                {catalog && catalog.variants.length > 0 && (
+                  <div>
+                    <div className="mb-1.5 font-medium text-slate-700">Biến thể màu / chất liệu</div>
+                    <div className="space-y-1.5">
+                      {catalog.variants.map((v) => {
+                        const active = item.color.toLowerCase() === v.color.toLowerCase();
+                        return (
+                          <button
+                            key={v.label}
+                            type="button"
+                            onClick={() =>
+                              updateFurniture(item.id, {
+                                color: v.color,
+                                secondaryColor: v.secondaryColor ?? item.secondaryColor,
+                              })
+                            }
+                            className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-medium transition ${
+                              active
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-900'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+                              style={{ backgroundColor: v.color }}
+                            />
+                            <span className="truncate">{v.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 flex justify-between font-medium text-slate-700">
+                    <span>Xoay góc</span>
+                    <span className="font-mono">{Math.round(item.rotation)}°</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={355}
+                    step={5}
+                    value={((item.rotation % 360) + 360) % 360}
+                    onChange={(e) =>
+                      updateFurniture(item.id, { rotation: Number(e.target.value) }, false)
+                    }
+                    className="w-full accent-indigo-600"
+                  />
+                  <div className="mt-1.5 flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFurniture(item.id, { rotation: (item.rotation + 90) % 360 })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" />
+                      +90°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => duplicateFurniture(item.id)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 py-1.5 font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Nhân bản
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="block">
+                    <span className="text-[10px] font-semibold text-slate-500">Rộng (m)</span>
+                    <input
+                      type="number"
+                      min={0.2}
+                      max={6}
+                      step={0.05}
+                      value={item.width}
+                      onChange={(e) =>
+                        updateFurniture(
+                          item.id,
+                          { width: Math.max(0.2, Number(e.target.value)) },
+                          false,
+                        )
+                      }
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-semibold text-slate-500">Sâu (m)</span>
+                    <input
+                      type="number"
+                      min={0.2}
+                      max={6}
+                      step={0.05}
+                      value={item.depth}
+                      onChange={(e) =>
+                        updateFurniture(
+                          item.id,
+                          { depth: Math.max(0.2, Number(e.target.value)) },
+                          false,
+                        )
+                      }
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 font-mono"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-semibold text-slate-500">Cao (m)</span>
+                    <input
+                      type="number"
+                      min={0.05}
+                      max={4}
+                      step={0.05}
+                      value={item.height}
+                      onChange={(e) =>
+                        updateFurniture(
+                          item.id,
+                          { height: Math.max(0.05, Number(e.target.value)) },
+                          false,
+                        )
+                      }
+                      className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 font-mono"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between font-medium text-slate-700">
+                    <span>Màu tùy chỉnh</span>
+                    <input
+                      type="color"
+                      value={item.color}
+                      onChange={(e) => updateFurniture(item.id, { color: e.target.value }, false)}
+                      className="h-5 w-7 cursor-pointer rounded border border-slate-300"
+                    />
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {FURNITURE_COLOR_SWATCHES.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => updateFurniture(item.id, { color: hex })}
+                        className={`h-6 rounded-md border-2 ${
+                          item.color.toLowerCase() === hex.toLowerCase()
+                            ? 'border-indigo-600'
+                            : 'border-slate-200'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
       </div>
     </aside>
   );

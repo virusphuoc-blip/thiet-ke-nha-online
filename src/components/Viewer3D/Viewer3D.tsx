@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Grid } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, Sky } from '@react-three/drei';
+import * as THREE from 'three';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Camera,
+  Eye,
   Footprints,
+  Home,
   Layers,
   Moon,
   Sun,
@@ -15,9 +18,14 @@ import {
 } from 'lucide-react';
 import { useFloorPlanStore } from '../../store/useFloorPlanStore';
 import type { CameraPreset, LightingMood } from '../../types/floorplan';
-import { downloadDataUrl, register3DExporter } from '../../utils/exportRegistry';
+import {
+  downloadDataUrl,
+  register3DExporter,
+  registerPreviewCapturer,
+} from '../../utils/exportRegistry';
 import { getPlanBounds } from '../../utils/geometry';
 import { CameraRig } from './CameraRig';
+import { Exterior3D } from './Exterior3D';
 import { Furniture3D } from './Furniture3D';
 import { RoomFloor3D } from './RoomFloor3D';
 import { Wall3D } from './Wall3D';
@@ -25,8 +33,8 @@ import { Wall3D } from './Wall3D';
 const CAMERA_PRESETS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'overview', label: 'Toàn cảnh' },
   { id: 'isometric', label: 'Góc chéo' },
-  { id: 'top', label: 'Từ trên xuống' },
   { id: 'front', label: 'Mặt tiền' },
+  { id: 'top', label: 'Trên xuống' },
   { id: 'interior', label: 'Nội thất' },
 ];
 
@@ -39,39 +47,47 @@ const LIGHTING_CONFIG: Record<
     sunColor: string;
     sunIntensity: number;
     sunPos: [number, number, number];
+    skySunPos: [number, number, number];
     hemiSky: string;
     hemiGround: string;
+    envIntensity: number;
   }
 > = {
   day: {
-    bg: '#dbeafe',
-    fog: '#e2e8f0',
-    ambient: 0.55,
-    sunColor: '#fffbf0',
-    sunIntensity: 1.55,
-    sunPos: [14, 22, 12],
-    hemiSky: '#e0f2fe',
-    hemiGround: '#d6c7b2',
+    bg: '#cfe3f5',
+    fog: '#dde9f4',
+    ambient: 0.42,
+    sunColor: '#fff9ed',
+    sunIntensity: 1.85,
+    sunPos: [18, 26, 16],
+    skySunPos: [40, 32, 24],
+    hemiSky: '#d9ecff',
+    hemiGround: '#bfb6a6',
+    envIntensity: 0.65,
   },
   sunset: {
-    bg: '#fde6cc',
-    fog: '#f5d5b8',
-    ambient: 0.45,
-    sunColor: '#ffb36b',
-    sunIntensity: 1.45,
-    sunPos: [18, 9, 14],
-    hemiSky: '#fed7aa',
-    hemiGround: '#9a7b5c',
+    bg: '#f2ccb0',
+    fog: '#edd0b9',
+    ambient: 0.36,
+    sunColor: '#ffae66',
+    sunIntensity: 1.65,
+    sunPos: [24, 10, 14],
+    skySunPos: [60, 6, 20],
+    hemiSky: '#fcd9b6',
+    hemiGround: '#8f7763',
+    envIntensity: 0.55,
   },
   evening: {
-    bg: '#1e293b',
-    fog: '#1e293b',
-    ambient: 0.35,
-    sunColor: '#93c5fd',
-    sunIntensity: 0.65,
-    sunPos: [-12, 16, -10],
-    hemiSky: '#334155',
-    hemiGround: '#475569',
+    bg: '#162032',
+    fog: '#1b273d',
+    ambient: 0.28,
+    sunColor: '#9ab8e0',
+    sunIntensity: 0.55,
+    sunPos: [-14, 18, -12],
+    skySunPos: [-40, -5, -30],
+    hemiSky: '#283852',
+    hemiGround: '#3d4654',
+    envIntensity: 0.32,
   },
 };
 
@@ -85,6 +101,9 @@ export const Viewer3D: React.FC = () => {
   const lightingMood = useFloorPlanStore((s) => s.lightingMood);
   const walkMode = useFloorPlanStore((s) => s.walkMode);
   const wallCutaway = useFloorPlanStore((s) => s.wallCutaway);
+  const transparentWalls = useFloorPlanStore((s) => s.transparentWalls);
+  const wallOpacity = useFloorPlanStore((s) => s.wallOpacity);
+  const showRoof = useFloorPlanStore((s) => s.showRoof);
   const cameraPreset = useFloorPlanStore((s) => s.cameraPreset);
   const cameraTrigger = useFloorPlanStore((s) => s.cameraTrigger);
 
@@ -93,6 +112,9 @@ export const Viewer3D: React.FC = () => {
   const setLightingMood = useFloorPlanStore((s) => s.setLightingMood);
   const setWalkMode = useFloorPlanStore((s) => s.setWalkMode);
   const setWallCutaway = useFloorPlanStore((s) => s.setWallCutaway);
+  const setTransparentWalls = useFloorPlanStore((s) => s.setTransparentWalls);
+  const setWallOpacity = useFloorPlanStore((s) => s.setWallOpacity);
+  const setShowRoof = useFloorPlanStore((s) => s.setShowRoof);
   const triggerCameraPreset = useFloorPlanStore((s) => s.triggerCameraPreset);
   const showToast = useFloorPlanStore((s) => s.showToast);
 
@@ -100,10 +122,16 @@ export const Viewer3D: React.FC = () => {
     () => getPlanBounds(project.walls, project.rooms),
     [project.walls, project.rooms],
   );
-  const span = Math.max(bounds.width, bounds.height, 6);
+  const span = Math.max(
+    bounds.width,
+    bounds.height,
+    project.specs.landWidth * 0.9,
+    project.specs.landDepth * 0.7,
+    8,
+  );
   const light = LIGHTING_CONFIG[lightingMood];
 
-  // Register 3D PNG exporter
+  // Register 3D PNG exporter & project thumbnail capturer
   useEffect(() => {
     register3DExporter(() => {
       const canvas = wrapperRef.current?.querySelector('canvas');
@@ -114,24 +142,84 @@ export const Viewer3D: React.FC = () => {
       downloadDataUrl(dataUrl, `${safeName}-3D.png`);
       showToast('Đã xuất ảnh phối cảnh 3D (PNG)', 'success');
     });
-    return () => register3DExporter(null);
+
+    registerPreviewCapturer(() => {
+      const canvas = wrapperRef.current?.querySelector('canvas');
+      if (!canvas) return null;
+      const off = document.createElement('canvas');
+      off.width = 480;
+      off.height = 300;
+      const ctx = off.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(canvas, 0, 0, off.width, off.height);
+      return off.toDataURL('image/jpeg', 0.72);
+    });
+
+    return () => {
+      register3DExporter(null);
+      registerPreviewCapturer(null);
+    };
   }, [project.name, showToast]);
 
   return (
     <div ref={wrapperRef} className="relative h-full w-full overflow-hidden bg-slate-200 select-none">
       <Canvas
-        shadows={shadowsEnabled}
+        shadows={shadowsEnabled ? 'percentage' : false}
         dpr={[1, 2]}
-        camera={{ fov: 46, near: 0.1, far: 160, position: [10, 10, 12] }}
-        gl={{ preserveDrawingBuffer: true, antialias: true }}
+        camera={{ fov: 42, near: 0.1, far: 220, position: [14, 11, 16] }}
+        gl={{
+          preserveDrawingBuffer: true,
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.05,
+        }}
         onPointerMissed={() => setSelection(null)}
       >
         <color attach="background" args={[light.bg]} />
-        <fog attach="fog" args={[light.fog, 28, 85]} />
+        <fog attach="fog" args={[light.fog, 36, 120]} />
 
-        {/* Lighting setup */}
+        {/* Physical Atmospheric Sky for Day / Sunset */}
+        {lightingMood !== 'evening' && (
+          <Sky
+            distance={450000}
+            sunPosition={light.skySunPos}
+            turbidity={lightingMood === 'sunset' ? 8 : 3.5}
+            rayleigh={lightingMood === 'sunset' ? 2.4 : 0.85}
+            mieCoefficient={0.005}
+            mieDirectionalG={0.82}
+          />
+        )}
+
+        {/* Offline Architectural Studio Environment Reflections (no external HDR CDN needed) */}
+        <Environment resolution={256} frames={1} environmentIntensity={light.envIntensity}>
+          <Lightformer
+            form="rect"
+            intensity={lightingMood === 'evening' ? 0.6 : 1.8}
+            color={light.hemiSky}
+            scale={[40, 40, 1]}
+            position={[0, 18, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
+          <Lightformer
+            form="circle"
+            intensity={lightingMood === 'evening' ? 0.5 : 3.2}
+            color={light.sunColor}
+            scale={10}
+            position={light.sunPos}
+          />
+          <Lightformer
+            form="rect"
+            intensity={0.7}
+            color={light.hemiGround}
+            scale={[50, 50, 1]}
+            position={[0, -6, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          />
+        </Environment>
+
+        {/* Architectural Lighting */}
         <ambientLight intensity={light.ambient} />
-        <hemisphereLight args={[light.hemiSky, light.hemiGround, 0.55]} />
+        <hemisphereLight args={[light.hemiSky, light.hemiGround, 0.5]} />
         <directionalLight
           position={light.sunPos}
           intensity={light.sunIntensity}
@@ -140,57 +228,56 @@ export const Viewer3D: React.FC = () => {
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
           shadow-camera-near={1}
-          shadow-camera-far={65}
-          shadow-camera-left={-18}
-          shadow-camera-right={18}
-          shadow-camera-top={18}
-          shadow-camera-bottom={-18}
-          shadow-bias={-0.0005}
+          shadow-camera-far={85}
+          shadow-camera-left={-24}
+          shadow-camera-right={24}
+          shadow-camera-top={24}
+          shadow-camera-bottom={-24}
+          shadow-bias={-0.0004}
+          shadow-radius={3.5}
         />
-        {/* Warm interior fill light in evening mood */}
-        {lightingMood === 'evening' && (
-          <pointLight
-            position={[bounds.centerX, 2.5, bounds.centerY]}
-            intensity={12}
-            distance={18}
-            color="#fde68a"
-          />
-        )}
 
-        {/* Ground plane + subtle architectural grid */}
+        {/* Warm interior architectural lighting */}
+        <pointLight
+          position={[bounds.centerX, 2.55, bounds.centerY]}
+          intensity={lightingMood === 'evening' ? 14 : 2.2}
+          distance={20}
+          color="#ffedd5"
+        />
+
+        {/* Surrounding neighborhood ground plane */}
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[bounds.centerX, -0.01, bounds.centerY]}
+          position={[bounds.centerX, -0.02, bounds.centerY]}
           receiveShadow
         >
-          <planeGeometry args={[120, 120]} />
+          <planeGeometry args={[180, 180]} />
           <meshStandardMaterial
-            color={lightingMood === 'evening' ? '#273449' : '#d6e3cc'}
-            roughness={0.95}
+            color={lightingMood === 'evening' ? '#1e293b' : '#b7c2b0'}
+            roughness={0.96}
           />
         </mesh>
-        <Grid
-          position={[bounds.centerX, 0.002, bounds.centerY]}
-          args={[60, 60]}
-          cellSize={1}
-          cellThickness={0.5}
-          cellColor={lightingMood === 'evening' ? '#475569' : '#b5c4ab'}
-          sectionSize={5}
-          sectionThickness={1}
-          sectionColor={lightingMood === 'evening' ? '#64748b' : '#94a889'}
-          fadeDistance={34}
-          fadeStrength={1.5}
-        />
 
         {shadowsEnabled && (
           <ContactShadows
-            position={[bounds.centerX, 0.015, bounds.centerY]}
-            opacity={0.32}
-            scale={span * 1.8}
-            blur={2.2}
-            far={3.5}
+            position={[bounds.centerX, 0.016, bounds.centerY]}
+            opacity={0.35}
+            scale={span * 2.2}
+            blur={2.4}
+            far={4.5}
           />
         )}
+
+        {/* Architectural Exterior: Yard, Driveway, Multi-story Facade, 6 Roofs, Fence & 6 Gates */}
+        <Exterior3D
+          specs={project.specs}
+          bounds={bounds}
+          showRoof={showRoof}
+          wallCutaway={wallCutaway}
+          transparentWalls={transparentWalls}
+          wallOpacity={wallOpacity}
+          lightingMood={lightingMood}
+        />
 
         {/* Room Floors */}
         {project.rooms.map((room) => (
@@ -202,7 +289,7 @@ export const Viewer3D: React.FC = () => {
           />
         ))}
 
-        {/* Walls with real Door & Window cutouts */}
+        {/* Ground-floor Editable Walls with real Door & Window Cutouts + Transparent Mode */}
         {project.walls.map((wall) => (
           <Wall3D
             key={wall.id}
@@ -210,6 +297,8 @@ export const Viewer3D: React.FC = () => {
             openings={project.openings.filter((o) => o.wallId === wall.id)}
             isSelected={selection?.type === 'wall' && selection.id === wall.id}
             wallCutaway={wallCutaway}
+            transparentWalls={transparentWalls}
+            wallOpacity={wallOpacity}
             onSelectWall={(id) => setSelection({ type: 'wall', id })}
             onSelectOpening={(id) => setSelection({ type: 'opening', id })}
           />
@@ -237,7 +326,7 @@ export const Viewer3D: React.FC = () => {
       </Canvas>
 
       {/* Top floating 3D Camera Presets */}
-      <div className="absolute top-3 left-1/2 flex max-w-[95%] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-200/80 bg-white/90 p-1 shadow-md backdrop-blur">
+      <div className="absolute top-3 left-1/2 flex max-w-[96%] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-200/80 bg-white/92 p-1 shadow-md backdrop-blur">
         <span className="hidden items-center gap-1 px-2 text-[11px] font-semibold text-slate-500 sm:flex">
           <Camera className="h-3.5 w-3.5" />
           Góc nhìn
@@ -249,7 +338,7 @@ export const Viewer3D: React.FC = () => {
               key={p.id}
               type="button"
               onClick={() => triggerCameraPreset(p.id)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-lg px-2 py-1 text-[11px] font-medium transition sm:px-2.5 sm:text-xs ${
                 active
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -263,7 +352,7 @@ export const Viewer3D: React.FC = () => {
         <button
           type="button"
           onClick={() => setWalkMode(!walkMode)}
-          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs ${
             walkMode
               ? 'bg-emerald-600 text-white shadow-xs'
               : 'text-slate-700 hover:bg-slate-100'
@@ -274,24 +363,56 @@ export const Viewer3D: React.FC = () => {
         </button>
       </div>
 
-      {/* Bottom-left 3D Display Controls */}
-      <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/90 p-1.5 shadow-md backdrop-blur">
+      {/* Bottom-left 3D Controls: Transparent Walls + Opacity Slider + Roof + Cutaway + Lighting */}
+      <div className="absolute bottom-3 left-3 flex max-w-[94%] flex-wrap items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/94 p-1.5 shadow-md backdrop-blur">
         <button
           type="button"
-          onClick={() => setShadowsEnabled(!shadowsEnabled)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-            shadowsEnabled
+          onClick={() => setTransparentWalls(!transparentWalls)}
+          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+            transparentWalls
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" />
+          Tường trong suốt
+        </button>
+
+        {transparentWalls && (
+          <div className="flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2 py-1">
+            <input
+              type="range"
+              aria-label="Độ đục tường trong suốt"
+              min={0}
+              max={100}
+              step={5}
+              value={wallOpacity}
+              onChange={(e) => setWallOpacity(Number(e.target.value))}
+              className="h-1.5 w-20 accent-indigo-600"
+            />
+            <span className="min-w-[30px] text-[11px] font-bold text-indigo-700">
+              {wallOpacity}%
+            </span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowRoof(!showRoof)}
+          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            showRoof
               ? 'bg-slate-900 text-white'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >
-          Bóng đổ: {shadowsEnabled ? 'Bật' : 'Tắt'}
+          <Home className="h-3.5 w-3.5" />
+          Mái: {showRoof ? 'Hiện' : 'Ẩn'}
         </button>
 
         <button
           type="button"
           onClick={() => setWallCutaway(!wallCutaway)}
-          title="Hạ thấp tường để dễ quan sát nội thất"
+          title="Cắt thấp tường tầng 1 để xem nhanh nội thất"
           className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
             wallCutaway
               ? 'bg-indigo-600 text-white'
@@ -299,7 +420,19 @@ export const Viewer3D: React.FC = () => {
           }`}
         >
           <Layers className="h-3.5 w-3.5" />
-          Tường thấp
+          Cắt tầng
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShadowsEnabled(!shadowsEnabled)}
+          className={`hidden rounded-lg px-2.5 py-1 text-xs font-medium transition sm:inline-flex ${
+            shadowsEnabled
+              ? 'bg-slate-900 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          Bóng đổ
         </button>
 
         <div className="mx-0.5 h-4 w-px bg-slate-200" />
@@ -333,7 +466,7 @@ export const Viewer3D: React.FC = () => {
       {walkMode && (
         <>
           <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-full bg-emerald-700/90 px-4 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur">
-            Chế độ đi bộ: dùng phím WASD / Mũi tên để di chuyển • Kéo chuột để xoay góc nhìn
+            Đi bộ tham quan: phím WASD / Mũi tên để di chuyển • Kéo chuột để xoay góc nhìn
           </div>
           <div className="absolute right-3 bottom-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white/90 p-1.5 shadow-md backdrop-blur">
             <div />

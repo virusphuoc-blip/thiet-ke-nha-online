@@ -227,10 +227,11 @@ export function drawFurniture2D(
       break;
     }
 
-    case 'potted-plant': {
+    case 'potted-plant':
+    case 'garden-tree': {
       const r = Math.min(hw, hd);
       ctx.shadowColor = 'transparent';
-      // Pot
+      // Trunk/Pot
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
       ctx.fillStyle = secondary;

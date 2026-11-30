@@ -992,6 +992,194 @@ export const Furniture3D: React.FC<Furniture3DProps> = ({ item, isSelected, onSe
         );
       }
 
+      // ==================== OUTDOOR ====================
+      case 'outdoor-lounge': {
+        return (
+          <group>
+            {/* Central teak outdoor coffee table */}
+            <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w * 0.46, 0.04, d * 0.46]} />
+              <meshStandardMaterial color={color} roughness={0.65} />
+            </mesh>
+            <Leg pos={[-w * 0.2, 0, -d * 0.2]} h={0.4} r={0.022} color={color} />
+            <Leg pos={[w * 0.2, 0, -d * 0.2]} h={0.4} r={0.022} color={color} />
+            <Leg pos={[-w * 0.2, 0, d * 0.2]} h={0.4} r={0.022} color={color} />
+            <Leg pos={[w * 0.2, 0, d * 0.2]} h={0.4} r={0.022} color={color} />
+            {/* 2 lounge armchairs facing each other */}
+            {[-w * 0.36, w * 0.36].map((cx, idx) => (
+              <group key={idx} position={[cx, 0, 0]} rotation={[0, idx === 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
+                <mesh position={[0, 0.36, 0]} castShadow>
+                  <boxGeometry args={[0.62, 0.1, 0.58]} />
+                  <meshStandardMaterial color={secondaryColor} roughness={0.88} />
+                </mesh>
+                <mesh position={[0, 0.6, -0.26]} rotation={[-0.18, 0, 0]} castShadow>
+                  <boxGeometry args={[0.6, 0.42, 0.08]} />
+                  <meshStandardMaterial color={secondaryColor} roughness={0.88} />
+                </mesh>
+                <Leg pos={[-0.26, 0, -0.24]} h={0.34} r={0.022} color={color} />
+                <Leg pos={[0.26, 0, -0.24]} h={0.34} r={0.022} color={color} />
+                <Leg pos={[-0.26, 0, 0.24]} h={0.34} r={0.022} color={color} />
+                <Leg pos={[0.26, 0, 0.24]} h={0.34} r={0.022} color={color} />
+              </group>
+            ))}
+          </group>
+        );
+      }
+
+      case 'garden-tree': {
+        const r = Math.min(w, d) / 2;
+        return (
+          <group>
+            {/* Natural tree trunk & primary branches */}
+            <mesh position={[0, h * 0.32, 0]} castShadow>
+              <cylinderGeometry args={[0.075, 0.13, h * 0.64, 10]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.92} />
+            </mesh>
+            <mesh position={[0.18, h * 0.54, 0.1]} rotation={[0.2, 0, -0.45]} castShadow>
+              <cylinderGeometry args={[0.035, 0.06, 0.65, 8]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.92} />
+            </mesh>
+            <mesh position={[-0.16, h * 0.52, -0.12]} rotation={[-0.22, 0, 0.42]} castShadow>
+              <cylinderGeometry args={[0.035, 0.06, 0.62, 8]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.92} />
+            </mesh>
+            {/* Layered organic canopy clusters (architectural realistic greenery) */}
+            <mesh position={[0, h * 0.78, 0]} castShadow receiveShadow>
+              <icosahedronGeometry args={[r * 0.92, 2]} />
+              <meshStandardMaterial color={color} roughness={0.88} />
+            </mesh>
+            <mesh position={[r * 0.46, h * 0.68, r * 0.28]} castShadow>
+              <icosahedronGeometry args={[r * 0.66, 2]} />
+              <meshStandardMaterial color="#517d4a" roughness={0.88} />
+            </mesh>
+            <mesh position={[-r * 0.44, h * 0.66, -r * 0.24]} castShadow>
+              <icosahedronGeometry args={[r * 0.64, 2]} />
+              <meshStandardMaterial color="#3b6137" roughness={0.88} />
+            </mesh>
+            <mesh position={[0.08, h * 0.92, -0.12]} castShadow>
+              <icosahedronGeometry args={[r * 0.56, 2]} />
+              <meshStandardMaterial color="#5d8a55" roughness={0.88} />
+            </mesh>
+          </group>
+        );
+      }
+
+      case 'garden-hedge': {
+        return (
+          <group>
+            {/* Architectural stone planter box */}
+            <mesh position={[0, 0.16, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w, 0.32, d]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.78} />
+            </mesh>
+            {/* Trimmed boxwood hedge & shrubs */}
+            <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w - 0.1, h - 0.3, d - 0.08]} />
+              <meshStandardMaterial color={color} roughness={0.92} />
+            </mesh>
+            {[-w * 0.32, 0, w * 0.32].map((sx, idx) => (
+              <mesh key={idx} position={[sx, h - 0.05, 0]} castShadow>
+                <icosahedronGeometry args={[d * 0.42, 1]} />
+                <meshStandardMaterial color="#568550" roughness={0.9} />
+              </mesh>
+            ))}
+          </group>
+        );
+      }
+
+      case 'outdoor-lamp': {
+        return (
+          <group>
+            <mesh position={[0, 0.04, 0]} castShadow>
+              <cylinderGeometry args={[0.1, 0.12, 0.08, 12]} />
+              <meshStandardMaterial color={color} metalness={0.6} roughness={0.35} />
+            </mesh>
+            <mesh position={[0, h * 0.42, 0]} castShadow>
+              <cylinderGeometry args={[0.045, 0.05, h * 0.72, 12]} />
+              <meshStandardMaterial color={color} metalness={0.6} roughness={0.35} />
+            </mesh>
+            <mesh position={[0, h * 0.84, 0]}>
+              <cylinderGeometry args={[0.06, 0.06, 0.22, 14]} />
+              <meshStandardMaterial
+                color={secondaryColor}
+                emissive="#fbbf24"
+                emissiveIntensity={0.85}
+                roughness={0.3}
+              />
+            </mesh>
+            <mesh position={[0, h - 0.02, 0]} castShadow>
+              <cylinderGeometry args={[0.1, 0.08, 0.05, 14]} />
+              <meshStandardMaterial color={color} metalness={0.6} roughness={0.35} />
+            </mesh>
+          </group>
+        );
+      }
+
+      case 'sun-lounger': {
+        return (
+          <group>
+            <Leg pos={[-w / 2 + 0.06, 0, -d / 2 + 0.15]} h={0.28} r={0.02} color={color} />
+            <Leg pos={[w / 2 - 0.06, 0, -d / 2 + 0.15]} h={0.28} r={0.02} color={color} />
+            <Leg pos={[-w / 2 + 0.06, 0, d / 2 - 0.15]} h={0.28} r={0.02} color={color} />
+            <Leg pos={[w / 2 - 0.06, 0, d / 2 - 0.15]} h={0.28} r={0.02} color={color} />
+            {/* Slatted wood frame */}
+            <mesh position={[0, 0.3, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w, 0.06, d]} />
+              <meshStandardMaterial color={color} roughness={0.62} />
+            </mesh>
+            {/* Flat cushion */}
+            <mesh position={[0, 0.36, d * 0.14]} castShadow>
+              <boxGeometry args={[w - 0.06, 0.08, d * 0.65]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.88} />
+            </mesh>
+            {/* Reclined backrest */}
+            <mesh position={[0, 0.52, -d * 0.3]} rotation={[0.45, 0, 0]} castShadow>
+              <boxGeometry args={[w - 0.06, 0.08, d * 0.34]} />
+              <meshStandardMaterial color={secondaryColor} roughness={0.88} />
+            </mesh>
+          </group>
+        );
+      }
+
+      case 'garden-gazebo': {
+        const beamCount = 7;
+        return (
+          <group>
+            {/* 4 sturdy pergola posts */}
+            {[
+              [-w / 2 + 0.08, -d / 2 + 0.08],
+              [w / 2 - 0.08, -d / 2 + 0.08],
+              [-w / 2 + 0.08, d / 2 - 0.08],
+              [w / 2 - 0.08, d / 2 - 0.08],
+            ].map(([px, pz], idx) => (
+              <mesh key={idx} position={[px, h / 2, pz]} castShadow receiveShadow>
+                <boxGeometry args={[0.11, h, 0.11]} />
+                <meshStandardMaterial color={color} roughness={0.58} />
+              </mesh>
+            ))}
+            {/* Perimeter top beams */}
+            <mesh position={[0, h - 0.06, -d / 2 + 0.08]} castShadow>
+              <boxGeometry args={[w + 0.25, 0.14, 0.12]} />
+              <meshStandardMaterial color={color} roughness={0.58} />
+            </mesh>
+            <mesh position={[0, h - 0.06, d / 2 - 0.08]} castShadow>
+              <boxGeometry args={[w + 0.25, 0.14, 0.12]} />
+              <meshStandardMaterial color={color} roughness={0.58} />
+            </mesh>
+            {/* Overhead sun-shading wooden slats */}
+            {Array.from({ length: beamCount }).map((_, i) => {
+              const bx = -w / 2 + (i * w) / (beamCount - 1);
+              return (
+                <mesh key={i} position={[bx, h + 0.04, 0]} castShadow>
+                  <boxGeometry args={[0.06, 0.1, d + 0.25]} />
+                  <meshStandardMaterial color={color} roughness={0.55} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      }
+
       default: {
         return (
           <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
