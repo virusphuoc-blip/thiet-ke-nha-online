@@ -49,7 +49,8 @@ export const CameraRig: React.FC<CameraRigProps> = ({
 
     switch (preset) {
       case 'overview':
-        pos = new THREE.Vector3(centerX - dist * 0.68, dist * 0.44, centerY + dist * 1.08);
+        pos = new THREE.Vector3(centerX - dist * 0.56, Math.min(5.0, dist * 0.27), centerY + dist * 1.06);
+        target.set(centerX, 3.0, centerY + 0.4);
         break;
       case 'isometric':
         pos = new THREE.Vector3(centerX + dist * 0.92, dist * 0.72, centerY + dist * 0.92);

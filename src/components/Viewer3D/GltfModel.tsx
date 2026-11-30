@@ -12,10 +12,8 @@ interface GltfModelProps {
   carPaintColor?: string;
 }
 
-const DRACO_DECODER_PATH = '/draco/';
-
 /**
- * Loads a real CC0/MIT glTF/GLB 3D model via GLTFLoader (+ local Draco decoder),
+ * Loads a real CC0/MIT glTF/GLB 3D model via GLTFLoader,
  * normalizes its pivot to bottom-center (y=0), scales to exact real-world dimensions,
  * and enables soft shadow casting/receiving on all meshes.
  */
@@ -27,7 +25,7 @@ export const GltfModel: React.FC<GltfModelProps> = ({
   rotationY = 0,
   carPaintColor,
 }) => {
-  const { scene } = useGLTF(path, DRACO_DECODER_PATH);
+  const { scene } = useGLTF(path);
 
   const normalized = useMemo(() => {
     const clone = scene.clone(true);

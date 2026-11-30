@@ -234,13 +234,14 @@ export const Viewer3D: React.FC = () => {
         onPointerMissed={() => setSelection(null)}
       >
         <color attach="background" args={[light.bg]} />
-        <fog attach="fog" args={[light.fog, 42, 130]} />
+        <fog attach="fog" args={[light.fog, 55, 165]} />
 
         {/* Real Poly Haven CC0 HDRI Sky & Specular Environment */}
         <Suspense fallback={null}>
           <Environment
             files={light.hdriFile}
             background
+            backgroundRotation={[0, 1.35, 0]}
             environmentIntensity={light.envIntensity}
           />
         </Suspense>

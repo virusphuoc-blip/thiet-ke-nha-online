@@ -290,15 +290,13 @@ const ArchitecturalRoof: React.FC<{
 
       {specs.roofType === 'flat' && (
         <group>
-          {/* Waterproof concrete roof deck with real texture */}
+          {/* Waterproof concrete roof deck */}
           <mesh position={[0, 0.1, 0]} castShadow={!isGhost} receiveShadow>
             <boxGeometry args={[rw, 0.22, rd]} />
             <meshStandardMaterial
-              key={isGhost ? 'ghost' : 'solid'}
-              map={isGhost ? null : roofPbr.map}
-              normalMap={isGhost ? null : roofPbr.normalMap}
-              color="#d8dde4"
-              roughness={0.78}
+              key={isGhost ? 'ghost' : 'solid-flat'}
+              color="#cfd6df"
+              roughness={0.85}
               transparent={isGhost}
               opacity={isGhost ? ghostOpacity : 1}
               depthWrite={!isGhost}
