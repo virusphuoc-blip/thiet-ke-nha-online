@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://thiet-ke-nha.vhphuoc.io.vn/sitemap.xml
