@@ -56,15 +56,15 @@ const LIGHTING_CONFIG: Record<
 > = {
   day: {
     hdriFile: '/assets/hdri/day.hdr',
-    bg: '#c7dff5',
-    fog: '#d7e6f5',
-    ambient: 0.25,
-    sunColor: '#fff6e5',
-    sunIntensity: 2.35,
-    sunPos: [20, 28, 18],
-    hemiSky: '#d6ebff',
-    hemiGround: '#a89f8f',
-    envIntensity: 0.95,
+    bg: '#87c5f5',
+    fog: '#cfe5f7',
+    ambient: 0.1,
+    sunColor: '#fff5e0',
+    sunIntensity: 3.4,
+    sunPos: [18, 22, 16],
+    hemiSky: '#b9dcff',
+    hemiGround: '#8b8170',
+    envIntensity: 0.65,
   },
   sunset: {
     hdriFile: '/assets/hdri/sunset.hdr',
@@ -247,21 +247,25 @@ export const Viewer3D: React.FC = () => {
 
         {/* Physical Sun & Sky Lighting */}
         <ambientLight intensity={light.ambient} />
-        <hemisphereLight args={[light.hemiSky, light.hemiGround, 0.52]} />
+        <hemisphereLight args={[light.hemiSky, light.hemiGround, lightingMood === 'day' ? 0.32 : 0.45]} />
         <directionalLight
-          position={light.sunPos}
+          position={[
+            bounds.centerX + light.sunPos[0],
+            light.sunPos[1],
+            bounds.centerY + light.sunPos[2],
+          ]}
           intensity={light.sunIntensity}
           color={light.sunColor}
           castShadow={shadowsEnabled}
           shadow-mapSize={[2048, 2048]}
           shadow-camera-near={1}
-          shadow-camera-far={95}
-          shadow-camera-left={-26}
-          shadow-camera-right={26}
-          shadow-camera-top={26}
-          shadow-camera-bottom={-26}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.03}
+          shadow-camera-far={90}
+          shadow-camera-left={-22}
+          shadow-camera-right={22}
+          shadow-camera-top={22}
+          shadow-camera-bottom={-22}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.025}
         />
 
         {/* Warm interior ceiling lights in Evening mode so rooms & windows glow realistically */}

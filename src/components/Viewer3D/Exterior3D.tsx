@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import { Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import type { HouseSpecs, LightingMood } from '../../types/floorplan';
+import { GltfModel } from './GltfModel';
 import {
   getAsphaltPbrSet,
   getFabricPbrSet,
@@ -34,76 +35,26 @@ interface Exterior3DProps {
   lightingMood: LightingMood;
 }
 
-/** Realistic multi-branch architectural tree with real PBR foliage & bark textures */
-export const RealisticTree: React.FC<{ position: [number, number, number]; scale?: number }> = ({
-  position,
-  scale = 1,
-}) => {
-  const foliagePbr = useMemo(() => getGrassPbrSet(2.2, 2.2), []);
-  const barkPbr = useMemo(() => getPbrTextureSet('wood-walnut', 1.2, 2.5), []);
-
-  const leafClusters: Array<{ pos: [number, number, number]; scale: [number, number, number]; color: string }> = [
-    { pos: [0, 3.15, 0], scale: [1.05, 0.78, 1.0], color: '#7db06a' },
-    { pos: [-0.62, 2.78, 0.36], scale: [0.82, 0.64, 0.78], color: '#8cc074' },
-    { pos: [0.68, 2.68, -0.25], scale: [0.88, 0.66, 0.82], color: '#6b9d58' },
-    { pos: [0.2, 2.95, 0.58], scale: [0.76, 0.6, 0.74], color: '#96c97d' },
-    { pos: [-0.36, 2.52, -0.58], scale: [0.78, 0.6, 0.76], color: '#649352' },
-    { pos: [0.48, 3.3, 0.25], scale: [0.68, 0.54, 0.66], color: '#9fd085' },
-    { pos: [-0.46, 3.2, -0.2], scale: [0.66, 0.52, 0.64], color: '#83b56e' },
-    { pos: [-0.82, 2.4, -0.12], scale: [0.64, 0.5, 0.62], color: '#74a660' },
-    { pos: [0.84, 2.38, 0.28], scale: [0.66, 0.52, 0.64], color: '#88ba72' },
-    { pos: [0.05, 3.58, -0.04], scale: [0.6, 0.46, 0.58], color: '#a9d88e' },
-    { pos: [-0.18, 2.65, 0.22], scale: [0.72, 0.56, 0.7], color: '#78aa65' },
-    { pos: [0.32, 2.55, -0.42], scale: [0.7, 0.54, 0.68], color: '#6d9d5a' },
-  ];
-
+/** Real Poly Haven CC0 glTF/GLB architectural tree (NO green spheres!) */
+export const RealisticTree: React.FC<{
+  position: [number, number, number];
+  scale?: number;
+}> = ({ position, scale = 1 }) => {
   return (
     <group position={position} scale={scale}>
       {/* Soil/stone tree ring */}
-      <mesh position={[0, 0.04, 0]} receiveShadow>
-        <cylinderGeometry args={[0.56, 0.62, 0.08, 16]} />
+      <mesh position={[0, 0.03, 0]} receiveShadow>
+        <cylinderGeometry args={[0.56, 0.62, 0.06, 16]} />
         <meshStandardMaterial color="#5c4b3b" roughness={0.95} />
       </mesh>
-      {/* Tapered organic main trunk */}
-      <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.1, 0.19, 2.1, 12]} />
-        <meshStandardMaterial
-          map={barkPbr.map}
-          normalMap={barkPbr.normalMap}
-          color="#7c634f"
-          roughness={0.92}
+      <Suspense fallback={null}>
+        <GltfModel
+          path="/assets/models/tree_garden.glb"
+          targetWidth={3.1}
+          targetHeight={4.1}
+          targetDepth={3.1}
         />
-      </mesh>
-      {/* Forking structural branches */}
-      <mesh position={[-0.28, 2.1, 0.14]} rotation={[0.25, 0, 0.58]} castShadow>
-        <cylinderGeometry args={[0.045, 0.085, 1.15, 8]} />
-        <meshStandardMaterial map={barkPbr.map} color="#6f5845" roughness={0.94} />
-      </mesh>
-      <mesh position={[0.3, 2.05, -0.12]} rotation={[-0.22, 0, -0.55]} castShadow>
-        <cylinderGeometry args={[0.045, 0.085, 1.15, 8]} />
-        <meshStandardMaterial map={barkPbr.map} color="#6f5845" roughness={0.94} />
-      </mesh>
-      <mesh position={[0.06, 2.18, 0.24]} rotation={[0.52, 0, -0.15]} castShadow>
-        <cylinderGeometry args={[0.04, 0.075, 0.95, 8]} />
-        <meshStandardMaterial map={barkPbr.map} color="#6f5845" roughness={0.94} />
-      </mesh>
-      <mesh position={[-0.12, 2.15, -0.26]} rotation={[-0.48, 0, 0.2]} castShadow>
-        <cylinderGeometry args={[0.04, 0.075, 0.95, 8]} />
-        <meshStandardMaterial map={barkPbr.map} color="#6f5845" roughness={0.94} />
-      </mesh>
-      {/* Smooth multi-layered botanical foliage crown with real PBR texture */}
-      {leafClusters.map((c, idx) => (
-        <mesh key={idx} position={c.pos} scale={c.scale} castShadow receiveShadow>
-          <sphereGeometry args={[0.72, 16, 12]} />
-          <meshStandardMaterial
-            map={foliagePbr.map}
-            normalMap={foliagePbr.normalMap}
-            normalScale={new THREE.Vector2(1.1, 1.1)}
-            color={c.color}
-            roughness={0.86}
-          />
-        </mesh>
-      ))}
+      </Suspense>
     </group>
   );
 };
@@ -346,8 +297,8 @@ const ArchitecturalRoof: React.FC<{
               key={isGhost ? 'ghost' : 'solid'}
               map={isGhost ? null : roofPbr.map}
               normalMap={isGhost ? null : roofPbr.normalMap}
-              color={specs.roofColor}
-              roughness={0.74}
+              color="#d8dde4"
+              roughness={0.78}
               transparent={isGhost}
               opacity={isGhost ? ghostOpacity : 1}
               depthWrite={!isGhost}
@@ -734,8 +685,8 @@ export const Exterior3D: React.FC<Exterior3DProps> = ({
         />
       </mesh>
 
-      {/* Stone-clad foundation plinth */}
-      <mesh position={[cx, 0.14, cy]} castShadow receiveShadow>
+      {/* Stone-clad foundation plinth (sits BELOW y=0 so interior PBR floors at y=0.016 & furniture legs are 100% visible!) */}
+      <mesh position={[cx, -0.145, cy]} castShadow receiveShadow>
         <boxGeometry args={[bw + 0.55, 0.28, bd + 0.55]} />
         <meshStandardMaterial
           map={stonePbr.map}
@@ -748,12 +699,12 @@ export const Exterior3D: React.FC<Exterior3DProps> = ({
 
       {/* Granite entrance steps + porch canopy */}
       <group position={[cx, 0, bounds.maxY + 0.65]}>
-        <mesh position={[0, 0.07, 0.2]} castShadow receiveShadow>
-          <boxGeometry args={[2.5, 0.14, 0.95]} />
+        <mesh position={[0, 0.01, 0.2]} castShadow receiveShadow>
+          <boxGeometry args={[2.5, 0.04, 0.95]} />
           <meshStandardMaterial color="#d4d0c8" roughness={0.55} />
         </mesh>
-        <mesh position={[0, 0.18, -0.15]} castShadow receiveShadow>
-          <boxGeometry args={[2.3, 0.12, 0.55]} />
+        <mesh position={[0, 0.025, -0.15]} castShadow receiveShadow>
+          <boxGeometry args={[2.3, 0.05, 0.55]} />
           <meshStandardMaterial color="#e2dfd8" roughness={0.5} />
         </mesh>
         {/* Warm porch ceiling downlight in evening mode */}
@@ -942,47 +893,52 @@ export const Exterior3D: React.FC<Exterior3DProps> = ({
                       </mesh>
                       {/* Dark interior room depth backing (glows warm in evening!) */}
                       <mesh position={[0, 0, 0.05]}>
-                        <boxGeometry args={[winW - 0.04, winH - 0.04, 0.04]} />
+                        <boxGeometry args={[winW - 0.06, winH - 0.06, 0.04]} />
                         <meshStandardMaterial
-                          color={isEvening ? '#f6cf8a' : '#263445'}
+                          color={isEvening ? '#f6cf8a' : '#131d2b'}
                           emissive={isEvening ? '#f5a623' : '#000000'}
-                          emissiveIntensity={isEvening ? 0.95 : 0}
-                          roughness={0.9}
+                          emissiveIntensity={isEvening ? 1.05 : 0}
+                          roughness={0.92}
                         />
                       </mesh>
-                      {/* Soft interior pleated curtains visible through glass */}
-                      {[-winW * 0.34, winW * 0.34].map((cxCurt, ci) => (
-                        <mesh key={ci} position={[cxCurt, 0, 0.075]}>
-                          <boxGeometry args={[winW * 0.24, winH - 0.08, 0.02]} />
+                      {/* Soft interior pleated curtains visible behind glass */}
+                      {[-winW * 0.36, winW * 0.36].map((cxCurt, ci) => (
+                        <mesh key={ci} position={[cxCurt, 0, 0.072]}>
+                          <boxGeometry args={[winW * 0.2, winH - 0.1, 0.02]} />
                           <meshStandardMaterial
                             map={curtainPbr.map}
-                            color={isEvening ? '#fff1d6' : '#e8e2d8'}
+                            color={isEvening ? '#fff1d6' : '#c9c2b6'}
                             roughness={0.9}
                           />
                         </mesh>
                       ))}
-                      {/* Reflective Xingfa glass pane */}
+                      {/* Realistic reflective architectural Xingfa tempered glass */}
                       <mesh position={[0, 0, 0.095]}>
-                        <boxGeometry args={[winW, winH, 0.015]} />
+                        <boxGeometry args={[winW - 0.04, winH - 0.04, 0.015]} />
                         <meshPhysicalMaterial
-                          color="#a8cde0"
+                          color={isEvening ? '#ffd89b' : '#263d52'}
                           transparent
-                          opacity={isEvening ? 0.36 : 0.52}
+                          opacity={isEvening ? 0.38 : 0.68}
                           roughness={0.04}
-                          metalness={0.25}
+                          metalness={0.55}
                           clearcoat={1}
-                          envMapIntensity={2.2}
+                          clearcoatRoughness={0.04}
+                          envMapIntensity={2.6}
                         />
                       </mesh>
-                      {/* Dark Xingfa aluminum outer frame + center mullion + transom */}
-                      <mesh position={[0, 0, 0.108]}>
-                        <boxGeometry args={[0.04, winH, 0.03]} />
-                        <meshStandardMaterial color="#1f2937" metalness={0.72} roughness={0.28} />
-                      </mesh>
-                      <mesh position={[0, winH * 0.2, 0.108]}>
-                        <boxGeometry args={[winW, 0.032, 0.03]} />
-                        <meshStandardMaterial color="#1f2937" metalness={0.72} roughness={0.28} />
-                      </mesh>
+                      {/* Full perimeter Xingfa aluminum frame + center mullion */}
+                      {[
+                        [0, winH / 2 - 0.025, winW, 0.05],
+                        [0, -winH / 2 + 0.025, winW, 0.05],
+                        [-winW / 2 + 0.025, 0, 0.05, winH],
+                        [winW / 2 - 0.025, 0, 0.05, winH],
+                        [0, 0, 0.036, winH - 0.06],
+                      ].map(([fx, fy, fw, fh], fi) => (
+                        <mesh key={fi} position={[fx, fy, 0.108]}>
+                          <boxGeometry args={[fw, fh, 0.035]} />
+                          <meshStandardMaterial color="#1e242d" metalness={0.78} roughness={0.26} />
+                        </mesh>
+                      ))}
                       {/* Protruding stone windowsill */}
                       <mesh position={[0, -winH / 2 - 0.07, 0.12]} castShadow>
                         <boxGeometry args={[winW + 0.3, 0.07, 0.24]} />

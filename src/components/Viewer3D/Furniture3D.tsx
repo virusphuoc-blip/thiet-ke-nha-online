@@ -301,7 +301,13 @@ export const Furniture3D: React.FC<Furniture3DProps> = ({
 
       return (
         <Suspense fallback={<FallbackPlaceholder w={w} h={h} d={d} color={color} />}>
-          <GltfModel path={catalog.gltfPath} targetWidth={w} targetHeight={h} targetDepth={d} />
+          <GltfModel
+            path={catalog.gltfPath}
+            targetWidth={w}
+            targetHeight={h}
+            targetDepth={d}
+            carPaintColor={item.type.startsWith('car-') ? color : undefined}
+          />
         </Suspense>
       );
     }

@@ -64,64 +64,104 @@ const TemplatePreviewArt: React.FC<{
   const baseY = 104;
   const topY = baseY - bodyH;
 
+  const uid = `tpl-${roofType}-${floors}-${accent.replace('#', '')}`;
+
   return (
     <div
       className="relative flex h-32 w-full items-end justify-center overflow-hidden rounded-t-xl"
       style={{
-        background: `linear-gradient(180deg, #dbeafe 0%, #eff6ff 58%, #cbd5c0 58%, #9cb08c 100%)`,
+        background: `linear-gradient(180deg, #5ba4e5 0%, #a8d5f7 48%, #d9e8f5 62%, #64748b 62%, #475569 100%)`,
       }}
     >
       <svg viewBox="0 0 220 116" className="h-full w-full">
-        {/* Soft sun glow */}
-        <circle cx="182" cy="24" r="11" fill="#fef3c7" opacity="0.85" />
-        {/* Driveway */}
-        <polygon points="82,104 138,104 152,116 68,116" fill="#cbd5e1" />
-        {/* House main architectural volume */}
-        <rect x="48" y={topY} width="124" height={bodyH} fill="#f8f6f2" stroke="#94a3b8" strokeWidth="1" />
-        {/* Side accent volume */}
-        <rect x="136" y={topY + 6} width="36" height={bodyH - 6} fill={accent} opacity="0.16" />
+        <defs>
+          <linearGradient id={`${uid}-wall`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f5f2ec" />
+            <stop offset="100%" stopColor="#dbd5ca" />
+          </linearGradient>
+          <linearGradient id={`${uid}-side`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#c9c2b6" />
+            <stop offset="100%" stopColor="#b0a89b" />
+          </linearGradient>
+          <linearGradient id={`${uid}-glass`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#1e3a52" />
+            <stop offset="50%" stopColor="#3b6e91" />
+            <stop offset="100%" stopColor="#16293b" />
+          </linearGradient>
+          <linearGradient id={`${uid}-roof`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={accent} />
+            <stop offset="100%" stopColor="#1e293b" />
+          </linearGradient>
+        </defs>
 
-        {/* Floor slabs & balcony glass per floor */}
+        {/* Soft architectural clouds */}
+        <ellipse cx="48" cy="22" rx="28" ry="7" fill="#ffffff" opacity="0.45" />
+        <ellipse cx="172" cy="18" rx="34" ry="8" fill="#ffffff" opacity="0.5" />
+
+        {/* Ground lawn & stone courtyard with perspective */}
+        <rect x="0" y="96" width="220" height="20" fill="#5e7a4f" />
+        <polygon points="74,100 146,100 166,116 54,116" fill="#94a3b8" />
+        {/* Directional cast shadow from house */}
+        <polygon points={`46,${baseY} 174,${baseY} 192,${baseY + 8} 60,${baseY + 8}`} fill="#0f172a" opacity="0.28" />
+
+        {/* 3D Perspective Side Wing (darker shaded side) */}
+        <polygon
+          points={`156,${topY + 4} 182,${topY + 10} 182,${baseY - 2} 156,${baseY}`}
+          fill={`url(#${uid}-side)`}
+        />
+
+        {/* Main architectural facade volume */}
+        <rect x="46" y={topY} width="112" height={bodyH} fill={`url(#${uid}-wall)`} />
+        {/* Vertical wood louver architectural accent */}
+        <rect x="136" y={topY + 3} width="16" height={bodyH - 3} fill="#7c5333" opacity="0.82" />
+        {/* Stone plinth base */}
+        <rect x="44" y={baseY - 5} width="116" height="5" fill="#64748b" />
+
+        {/* Floor slabs, glass railings & shaded Xingfa windows */}
         {Array.from({ length: f }).map((_, i) => {
           const fy = baseY - (i + 1) * (bodyH / f);
+          const fh = bodyH / f;
           return (
             <g key={i}>
-              <rect x="44" y={fy} width="132" height="3" fill="#e2e8f0" />
-              {/* Modern architectural windows */}
-              <rect x="58" y={fy + 5} width="26" height="11" rx="1" fill="#7dd3fc" stroke="#334155" strokeWidth="1" />
-              <rect x="96" y={fy + 5} width="30" height="11" rx="1" fill="#93c5fd" stroke="#334155" strokeWidth="1" />
-              <rect x="142" y={fy + 5} width="20" height="11" rx="1" fill="#bae6fd" stroke="#334155" strokeWidth="1" />
+              <rect x="42" y={fy} width="120" height="3.2" fill="#e2e8f0" />
+              <rect x="42" y={fy + 3.2} width="120" height="1.8" fill="#0f172a" opacity="0.22" />
+              <rect x="54" y={fy + 6} width="28" height={Math.max(8, fh - 10)} fill={`url(#${uid}-glass)`} stroke="#1e293b" strokeWidth="1.2" />
+              <line x1="68" y1={fy + 6} x2="68" y2={fy + 6 + Math.max(8, fh - 10)} stroke="#1e293b" strokeWidth="0.9" />
+              <rect x="92" y={fy + 6} width="34" height={Math.max(8, fh - 10)} fill={`url(#${uid}-glass)`} stroke="#1e293b" strokeWidth="1.2" />
+              <line x1="109" y1={fy + 6} x2="109" y2={fy + 6 + Math.max(8, fh - 10)} stroke="#1e293b" strokeWidth="0.9" />
             </g>
           );
         })}
 
-        {/* Ground floor main door */}
-        <rect x="102" y={baseY - 16} width="16" height="16" fill="#7c4d2b" />
+        {/* Main walnut entrance door with warm porch shadow */}
+        <rect x="98" y={baseY - 17} width="16" height="17" fill="#5c3920" stroke="#2c1a0e" strokeWidth="0.8" />
+        <rect x="103" y={baseY - 14} width="6" height="10" fill="#cbd5e1" opacity="0.5" />
 
-        {/* Roof silhouette matching roofType */}
+        {/* Architectural roof with overhang shadow */}
         {roofType === 'thai' && (
-          <polygon points={`36,${topY} 110,${topY - 24} 184,${topY}`} fill={accent} />
+          <polygon points={`36,${topY + 1} 102,${topY - 22} 170,${topY + 1}`} fill={`url(#${uid}-roof)`} />
         )}
         {roofType === 'japanese' && (
-          <polygon points={`34,${topY} 72,${topY - 16} 148,${topY - 16} 186,${topY}`} fill={accent} />
+          <polygon points={`34,${topY + 1} 66,${topY - 14} 138,${topY - 14} 174,${topY + 1}`} fill={`url(#${uid}-roof)`} />
         )}
         {roofType === 'mansard' && (
-          <polygon points={`42,${topY} 56,${topY - 18} 164,${topY - 18} 178,${topY}`} fill={accent} />
+          <polygon points={`40,${topY + 1} 52,${topY - 17} 152,${topY - 17} 166,${topY + 1}`} fill={`url(#${uid}-roof)`} />
         )}
         {roofType === 'shed' && (
-          <polygon points={`40,${topY - 14} 180,${topY - 2} 180,${topY + 2} 40,${topY + 2}`} fill={accent} />
+          <polygon points={`38,${topY - 13} 172,${topY - 1} 172,${topY + 3} 38,${topY + 3}`} fill={`url(#${uid}-roof)`} />
         )}
         {(roofType === 'flat' || roofType === 'metal') && (
-          <rect x="40" y={topY - 6} width="140" height="6" fill={accent} />
+          <g>
+            <rect x="40" y={topY - 6} width="124" height="6" fill="#cbd5e1" />
+            <rect x="40" y={topY - 6} width="124" height="2" fill={accent} />
+          </g>
         )}
 
-        {/* Trees flanking yard */}
-        <circle cx="24" cy="90" r="11" fill="#527d4a" />
-        <rect x="22.5" y="98" width="3" height="8" fill="#6b4c35" />
-        <circle cx="196" cy="92" r="9" fill="#466e40" />
-        <rect x="194.5" y="99" width="3" height="7" fill="#6b4c35" />
+        {/* Architectural low-contrast landscape foliage */}
+        <path d="M12,102 Q18,74 28,84 Q36,70 40,102 Z" fill="#36532c" opacity="0.88" />
+        <path d="M182,102 Q190,78 198,86 Q206,74 212,102 Z" fill="#2d4725" opacity="0.88" />
       </svg>
-      <span className="absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-700 shadow-2xs backdrop-blur">
+      <span className="absolute top-2 left-2 rounded-full bg-slate-900/75 px-2 py-0.5 text-[10px] font-semibold text-white shadow-2xs backdrop-blur">
         {floors} tầng • {style}
       </span>
     </div>

@@ -34,13 +34,17 @@ export const RoomFloor3D: React.FC<RoomFloor3DProps> = ({ room, isSelected, onSe
 
   if (!geometry) return null;
 
-  // Tint white or subtle tint so real photographic Poly Haven texture shines through crisply
-  const tintColor = isSelected ? '#dbeafe' : room.floorTint || '#ffffff';
+  // Apply gentle tint from material palette (or white for pure photo texture) so every floor choice looks distinct
+  const baseTint = isSelected
+    ? '#dbeafe'
+    : room.floorTint || (matMeta.group === 'wood' ? '#fff7ed' : '#ffffff');
+
+  const matKey = `${room.floorMaterial}-${room.floorTileSize ?? '60x60'}-${room.floorLayPattern ?? 'straight'}`;
 
   return (
     <mesh
       geometry={geometry}
-      position={[0, 0.014, 0]}
+      position={[0, 0.016, 0]}
       receiveShadow
       onClick={(e) => {
         e.stopPropagation();
@@ -48,14 +52,15 @@ export const RoomFloor3D: React.FC<RoomFloor3DProps> = ({ room, isSelected, onSe
       }}
     >
       <meshStandardMaterial
+        key={matKey}
         map={pbr.map}
         normalMap={pbr.normalMap}
-        normalScale={new THREE.Vector2(0.55, 0.55)}
+        normalScale={new THREE.Vector2(0.75, 0.75)}
         roughnessMap={pbr.roughnessMap}
-        color={tintColor}
+        color={baseTint}
         roughness={matMeta.roughness}
         metalness={matMeta.metalness}
-        envMapIntensity={matMeta.roughness < 0.3 ? 1.35 : 0.85}
+        envMapIntensity={matMeta.roughness < 0.3 ? 1.45 : 0.85}
       />
     </mesh>
   );

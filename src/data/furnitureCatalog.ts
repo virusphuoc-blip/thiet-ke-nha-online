@@ -225,7 +225,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xám tro + chăn nâu ấm', color: '#8b949e', secondaryColor: '#9c785c' },
     ],
     estimatedPriceVnd: 18_500_000,
-    description: 'Giường đôi lớn có đầu giường đệm múi, chăn phồng và 4 gối',
+    description: 'Giường đôi lớn mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/GothicBed_01/GothicBed_01.gltf',
   },
   {
     type: 'bed-double',
@@ -242,7 +243,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Cổ điển (glTF thật)', color: '#5c3d28', secondaryColor: '#e8e2d5' },
     ],
     estimatedPriceVnd: 14_200_000,
-    description: 'Giường ngủ tiêu chuẩn với nệm dày, chăn ga và gối phồng',
+    description: 'Giường ngủ mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/GothicBed_01/GothicBed_01.gltf',
   },
   {
     type: 'bed-single',
@@ -258,7 +260,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Trắng + ga be kem', color: '#f1f5f9', secondaryColor: '#e5d9c5' },
     ],
     estimatedPriceVnd: 8_500_000,
-    description: 'Giường đơn gọn gàng có nệm, chăn và 2 gối',
+    description: 'Giường đơn mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/GothicBed_01/GothicBed_01.gltf',
   },
   {
     type: 'wardrobe',
@@ -275,7 +278,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xám hiện đại', color: '#64748b', secondaryColor: '#1e293b' },
     ],
     estimatedPriceVnd: 19_500_000,
-    description: 'Tủ áo kịch trần có tay nắm kim loại và cánh kính khung nhôm',
+    description: 'Tủ gỗ mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/drawer_cabinet/drawer_cabinet.gltf',
   },
   {
     type: 'nightstand',
@@ -291,7 +295,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Gỗ óc chó + chao vàng', color: '#5c3c24', secondaryColor: '#fef3c7' },
     ],
     estimatedPriceVnd: 2_800_000,
-    description: 'Tủ đầu giường 2 ngăn kéo kèm đèn ngủ ánh sáng ấm',
+    description: 'Tab đầu giường mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/ClassicNightstand_01/ClassicNightstand_01.gltf',
   },
   {
     type: 'vanity-desk',
@@ -661,7 +666,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xám sáng khung trắng', color: '#94a3b8', secondaryColor: '#f1f5f9' },
     ],
     estimatedPriceVnd: 4_500_000,
-    description: 'Ghế xoay văn phòng tựa lưng lưới và chân sao 5 cánh',
+    description: 'Ghế làm việc mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/WoodenChair_01/WoodenChair_01.gltf',
   },
   {
     type: 'bookshelf',
@@ -677,7 +683,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Gỗ óc chó trầm', color: '#6b472f', secondaryColor: '#18181b' },
     ],
     estimatedPriceVnd: 7_400_000,
-    description: 'Kệ sách nhiều tầng đặt sách và đồ trang trí',
+    description: 'Kệ sách mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/Shelf_01/Shelf_01.gltf',
   },
 
   // ================= CÂY CẢNH & SÂN VƯỜN (ĐẦY ĐỦ v4) =================
@@ -746,7 +753,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Tán xanh non', color: '#4c8642', secondaryColor: '#614634' },
     ],
     estimatedPriceVnd: 3_800_000,
-    description: 'Cây bóng mát có cành phân nhánh và tán lá nhiều lớp tự nhiên',
+    description: 'Cây bóng mát sân vườn mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/tree_garden.glb',
   },
   {
     type: 'palm-tree',
@@ -762,7 +770,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Dừa kiểng lùn', color: '#4b8b42', secondaryColor: '#7a634d' },
     ],
     estimatedPriceVnd: 2_900_000,
-    description: 'Cây cau/dừa tán lá xòe cong tự nhiên phong cách resort',
+    description: 'Cây sân vườn nhiệt đới mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/tree_garden.glb',
   },
   {
     type: 'koi-pond',
@@ -794,7 +803,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Bồn hoa nhiều màu', color: '#4c8642', secondaryColor: '#e11d48' },
     ],
     estimatedPriceVnd: 2_600_000,
-    description: 'Bồn hoa ốp đá và hàng rào cây xanh cắt tỉa gọn gàng',
+    description: 'Bụi cây cảnh mô hình 3D glTF CC0 từ Poly Haven',
+    gltfPath: '/assets/models/shrub_01/shrub_01.gltf',
   },
   {
     type: 'outdoor-lounge',
@@ -863,7 +873,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xanh Navy', color: '#1e3a5f', secondaryColor: '#181c24' },
     ],
     estimatedPriceVnd: 0,
-    description: 'Sedan tỉ lệ thật 1:1 để ướm thử sân trước hoặc gara (không cộng vào chi phí xây)',
+    description: 'Sedan tỉ lệ thật 1:1 mô hình 3D GLB thật (không cộng vào chi phí xây)',
+    gltfPath: '/assets/models/car/car.glb',
   },
   {
     type: 'car-suv',
@@ -881,7 +892,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Xanh rêu', color: '#365314', secondaryColor: '#181c24' },
     ],
     estimatedPriceVnd: 0,
-    description: 'SUV gầm cao tỉ lệ thật 1:1 kiểm tra độ rộng cổng & sân đỗ xe',
+    description: 'SUV tỉ lệ thật 1:1 mô hình 3D GLB thật kiểm tra độ rộng cổng & sân đỗ xe',
+    gltfPath: '/assets/models/car/car.glb',
   },
   {
     type: 'car-pickup',
@@ -898,7 +910,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Đỏ cam mạnh mẽ', color: '#b45309', secondaryColor: '#181c24' },
     ],
     estimatedPriceVnd: 0,
-    description: 'Xe bán tải thùng dài tỉ lệ thật 1:1 kiểm tra chiều sâu sân',
+    description: 'Xe bán tải tỉ lệ thật 1:1 mô hình 3D GLB thật kiểm tra chiều sâu sân',
+    gltfPath: '/assets/models/car/car.glb',
   },
   {
     type: 'car-mpv',
@@ -915,7 +928,8 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       { label: 'Nâu đồng', color: '#78350f', secondaryColor: '#181c24' },
     ],
     estimatedPriceVnd: 0,
-    description: 'Xe gia đình 7 chỗ tỉ lệ thật 1:1',
+    description: 'Xe gia đình 7 chỗ tỉ lệ thật 1:1 mô hình 3D GLB thật',
+    gltfPath: '/assets/models/car/car.glb',
   },
 ];
 

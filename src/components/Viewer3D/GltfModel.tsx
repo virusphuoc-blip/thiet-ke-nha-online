@@ -8,10 +8,14 @@ interface GltfModelProps {
   targetHeight: number;
   targetDepth: number;
   rotationY?: number;
+  /** Optional paint tint for vehicles (applies only to body/paint materials) */
+  carPaintColor?: string;
 }
 
+const DRACO_DECODER_PATH = '/draco/';
+
 /**
- * Loads a real CC0 glTF 3D model (Poly Haven) via GLTFLoader,
+ * Loads a real CC0/MIT glTF/GLB 3D model via GLTFLoader (+ local Draco decoder),
  * normalizes its pivot to bottom-center (y=0), scales to exact real-world dimensions,
  * and enables soft shadow casting/receiving on all meshes.
  */
@@ -21,8 +25,9 @@ export const GltfModel: React.FC<GltfModelProps> = ({
   targetHeight,
   targetDepth,
   rotationY = 0,
+  carPaintColor,
 }) => {
-  const { scene } = useGLTF(path);
+  const { scene } = useGLTF(path, DRACO_DECODER_PATH);
 
   const normalized = useMemo(() => {
     const clone = scene.clone(true);
@@ -31,6 +36,23 @@ export const GltfModel: React.FC<GltfModelProps> = ({
         const mesh = obj as THREE.Mesh;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
+
+        if (carPaintColor && mesh.material) {
+          const applyTint = (mat: THREE.Material): THREE.Material => {
+            const name = (mat.name || mesh.name || '').toLowerCase();
+            if (name.includes('body') || name.includes('paint') || name.includes('car_paint')) {
+              const clonedMat = mat.clone() as THREE.MeshStandardMaterial;
+              clonedMat.color = new THREE.Color(carPaintColor);
+              clonedMat.metalness = Math.max(clonedMat.metalness ?? 0.6, 0.72);
+              clonedMat.roughness = Math.min(clonedMat.roughness ?? 0.25, 0.2);
+              return clonedMat;
+            }
+            return mat;
+          };
+          mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(applyTint)
+            : applyTint(mesh.material);
+        }
       }
     });
 
@@ -44,18 +66,17 @@ export const GltfModel: React.FC<GltfModelProps> = ({
     const sy = size.y > 0.001 ? targetHeight / size.y : 1;
     const sz = size.z > 0.001 ? targetDepth / size.z : 1;
 
-    // Preserve natural aspect ratio gently while fitting footprint
+    // Fit naturally without extreme distortion
     const uniformScale = Math.min(sx, sy, sz);
-    const finalSx = sx * 0.65 + uniformScale * 0.35;
-    const finalSy = sy * 0.65 + uniformScale * 0.35;
-    const finalSz = sz * 0.65 + uniformScale * 0.35;
+    const clampAxis = (axisScale: number) =>
+      Math.min(uniformScale * 1.45, Math.max(uniformScale * 0.78, axisScale));
 
     const wrapper = new THREE.Group();
     clone.position.set(-center.x, -box.min.y, -center.z);
     wrapper.add(clone);
-    wrapper.scale.set(finalSx, finalSy, finalSz);
+    wrapper.scale.set(clampAxis(sx), clampAxis(sy), clampAxis(sz));
     return wrapper;
-  }, [scene, targetWidth, targetHeight, targetDepth]);
+  }, [scene, targetWidth, targetHeight, targetDepth, carPaintColor]);
 
   return <primitive object={normalized} rotation={[0, rotationY, 0]} />;
 };
