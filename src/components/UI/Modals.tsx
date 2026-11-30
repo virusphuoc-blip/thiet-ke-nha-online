@@ -487,7 +487,8 @@ export const Modals: React.FC = () => {
               ))}
             </div>
 
-            <div className="grid flex-1 gap-3.5 overflow-y-auto p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredTemplates.map((tpl) => {
                 const styleLabel =
                   HOUSE_STYLES.find((s) => s.id === tpl.specs.style)?.name || tpl.specs.style;
@@ -526,6 +527,7 @@ export const Modals: React.FC = () => {
                   </button>
                 );
               })}
+              </div>
             </div>
           </>
         )}
