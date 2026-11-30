@@ -603,23 +603,6 @@ export const Canvas2D: React.FC = () => {
         ctx.lineWidth = 2.5;
         ctx.stroke();
       }
-
-      // Room label + area
-      const center = polygonCentroid(room.points);
-      const area = polygonArea(room.points);
-      const cx = center.x * scale;
-      const cy = center.y * scale;
-
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `600 ${Math.max(11, Math.min(14, scale * 0.23))}px "Be Vietnam Pro", sans-serif`;
-      ctx.fillStyle = '#1e293b';
-      ctx.fillText(room.name, cx, cy - 8);
-      ctx.font = `500 ${Math.max(10, Math.min(12, scale * 0.2))}px "Be Vietnam Pro", sans-serif`;
-      ctx.fillStyle = '#64748b';
-      ctx.fillText(formatArea(area), cx, cy + 9);
-      ctx.restore();
     }
 
     // 3. Furniture (draw rugs first, then everything else)
@@ -629,6 +612,45 @@ export const Canvas2D: React.FC = () => {
     for (const item of sortedFurniture) {
       const isSelected = selection?.type === 'furniture' && selection.id === item.id;
       drawFurniture2D(ctx, item, scale, isSelected);
+    }
+
+    // 3b. Room labels + area badges rendered cleanly above furniture
+    for (const room of project.rooms) {
+      if (room.points.length < 3) continue;
+      const center = polygonCentroid(room.points);
+      const area = polygonArea(room.points);
+      const cx = center.x * scale;
+      const cy = center.y * scale;
+      const nameFontSize = Math.max(10.5, Math.min(13, scale * 0.21));
+      const areaFontSize = Math.max(9.5, Math.min(11.5, scale * 0.18));
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 ${nameFontSize}px "Be Vietnam Pro", sans-serif`;
+      const nameW = ctx.measureText(room.name).width;
+      const areaText = formatArea(area);
+      ctx.font = `500 ${areaFontSize}px "Be Vietnam Pro", sans-serif`;
+      const areaW = ctx.measureText(areaText).width;
+      const pillW = Math.max(nameW, areaW) + 16;
+      const pillH = nameFontSize + areaFontSize + 12;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = `600 ${nameFontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(room.name, cx, cy - areaFontSize * 0.55);
+
+      ctx.font = `500 ${areaFontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.fillStyle = '#4f46e5';
+      ctx.fillText(areaText, cx, cy + nameFontSize * 0.55);
+      ctx.restore();
     }
 
     // 4. Walls
