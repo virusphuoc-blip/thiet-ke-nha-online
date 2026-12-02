@@ -68,21 +68,21 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         if (interiorBounds) {
           const rW = Math.max(2.4, interiorBounds.maxX - interiorBounds.minX);
           const rD = Math.max(2.4, interiorBounds.maxY - interiorBounds.minY);
-          const insetX = Math.min(0.65, rW * 0.18);
-          const insetZ = Math.min(0.65, rD * 0.18);
+          const roomCX = (interiorBounds.minX + interiorBounds.maxX) / 2;
+          const roomCY = (interiorBounds.minY + interiorBounds.maxY) / 2;
           pos = new THREE.Vector3(
-            interiorBounds.minX + insetX,
-            1.68,
-            interiorBounds.maxY - insetZ,
+            roomCX - rW * 0.08,
+            1.62,
+            Math.min(interiorBounds.maxY - 0.55, roomCY + rD * 0.28),
           );
           target.set(
-            interiorBounds.minX + rW * 0.56,
-            0.92,
-            interiorBounds.minY + rD * 0.34,
+            roomCX + rW * 0.04,
+            1.0,
+            Math.max(interiorBounds.minY + 0.6, roomCY - rD * 0.14),
           );
         } else {
-          pos = new THREE.Vector3(centerX - 1.2, 1.68, centerY + 1.4);
-          target.set(centerX + 0.6, 0.92, centerY - 0.8);
+          pos = new THREE.Vector3(centerX - 0.5, 1.62, centerY + 1.4);
+          target.set(centerX + 0.2, 1.0, centerY - 0.7);
         }
         break;
       }
@@ -157,6 +157,28 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   }, [walkMode, gl]);
 
   useFrame((_, delta) => {
+    // Keep interior camera safely inside room walls (collision guard)
+    if (preset === 'interior' && !walkMode && !flyThrough && interiorBounds) {
+      const marginX = Math.min(0.45, (interiorBounds.maxX - interiorBounds.minX) * 0.15);
+      const marginZ = Math.min(0.45, (interiorBounds.maxY - interiorBounds.minY) * 0.15);
+      const clampedX = Math.max(
+        interiorBounds.minX + marginX,
+        Math.min(interiorBounds.maxX - marginX, camera.position.x),
+      );
+      const clampedZ = Math.max(
+        interiorBounds.minY + marginZ,
+        Math.min(interiorBounds.maxY - marginZ, camera.position.z),
+      );
+      const clampedY = Math.max(0.75, Math.min(2.45, camera.position.y));
+      if (
+        clampedX !== camera.position.x ||
+        clampedZ !== camera.position.z ||
+        clampedY !== camera.position.y
+      ) {
+        camera.position.set(clampedX, clampedY, clampedZ);
+      }
+    }
+
     // Cinematic 360° Fly-Through Orbit
     if (flyThrough && !walkMode) {
       flyAngleRef.current += delta * 0.42;
@@ -208,21 +230,31 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   if (walkMode || flyThrough) return null;
 
   const isInterior = preset === 'interior';
+  const roomW = interiorBounds ? Math.max(2.4, interiorBounds.maxX - interiorBounds.minX) : 4.6;
+  const roomD = interiorBounds ? Math.max(2.4, interiorBounds.maxY - interiorBounds.minY) : 5.5;
+  const interiorMaxDist = Math.max(2.4, Math.min(roomD * 0.62, 3.6));
+  const interiorAzimuthLimit = Math.min(
+    0.58,
+    Math.asin(Math.min(0.82, Math.max(0.6, roomW * 0.5 - 0.48) / Math.max(1.8, interiorMaxDist * 0.85))),
+  );
 
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enableDamping
+      enableDamping={!isInterior}
       enableZoom
       enableRotate
-      enablePan
+      enablePan={!isInterior}
       dampingFactor={0.08}
-      zoomSpeed={isInterior ? 1.35 : 1.0}
-      rotateSpeed={isInterior ? 0.95 : 0.85}
-      minDistance={isInterior ? 0.35 : 2.2}
-      maxDistance={65}
-      maxPolarAngle={isInterior ? Math.PI * 0.72 : Math.PI / 2 - 0.03}
+      zoomSpeed={isInterior ? 0.9 : 1.0}
+      rotateSpeed={isInterior ? 0.28 : 0.85}
+      minDistance={isInterior ? 0.9 : 2.2}
+      maxDistance={isInterior ? interiorMaxDist : 65}
+      minAzimuthAngle={isInterior ? -interiorAzimuthLimit : -Infinity}
+      maxAzimuthAngle={isInterior ? interiorAzimuthLimit : Infinity}
+      minPolarAngle={isInterior ? Math.PI * 0.36 : 0.08}
+      maxPolarAngle={isInterior ? Math.PI * 0.56 : Math.PI / 2 - 0.03}
     />
   );
 };

@@ -47,6 +47,7 @@ export const RoomFloor3D: React.FC<RoomFloor3DProps> = ({ room, isSelected, onSe
       position={[0, 0.016, 0]}
       receiveShadow
       onClick={(e) => {
+        if (e.delta > 5) return;
         e.stopPropagation();
         onSelect(room.id);
       }}

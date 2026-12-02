@@ -1001,6 +1001,7 @@ export const Furniture3D: React.FC<Furniture3DProps> = ({
       position={[item.x, 0.015, item.y]}
       rotation={[0, rotRad, 0]}
       onClick={(e) => {
+        if (e.delta > 5) return;
         e.stopPropagation();
         onSelect(item.id);
       }}

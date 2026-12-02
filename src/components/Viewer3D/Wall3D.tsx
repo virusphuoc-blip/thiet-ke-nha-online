@@ -96,6 +96,7 @@ export const Wall3D: React.FC<Wall3DProps> = ({
         castShadow={!isGhost}
         receiveShadow
         onClick={(e) => {
+          if (e.delta > 5) return;
           e.stopPropagation();
           onSelectWall(wall.id);
         }}
@@ -175,6 +176,7 @@ export const Wall3D: React.FC<Wall3DProps> = ({
             key={op.id}
             position={[cx, cy, 0]}
             onClick={(e) => {
+              if (e.delta > 5) return;
               e.stopPropagation();
               onSelectOpening(op.id);
             }}
