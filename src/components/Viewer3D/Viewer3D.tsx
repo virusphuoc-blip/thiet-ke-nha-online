@@ -285,6 +285,38 @@ export const Viewer3D: React.FC = () => {
     () => getPlanBounds(project.walls, project.rooms),
     [project.walls, project.rooms],
   );
+  const interiorBounds = useMemo(() => {
+    const validRooms = project.rooms.filter((r) => r.points.length >= 3);
+    const pick =
+      validRooms.find((r) => /khách|living/i.test(r.name)) ??
+      validRooms.reduce<(typeof validRooms)[number] | undefined>((best, r) => {
+        const xs = r.points.map((p) => p.x);
+        const ys = r.points.map((p) => p.y);
+        const area = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+        if (!best) return r;
+        const bxs = best.points.map((p) => p.x);
+        const bys = best.points.map((p) => p.y);
+        const bArea = (Math.max(...bxs) - Math.min(...bxs)) * (Math.max(...bys) - Math.min(...bys));
+        return area > bArea ? r : best;
+      }, undefined);
+
+    if (pick) {
+      const xs = pick.points.map((p) => p.x);
+      const ys = pick.points.map((p) => p.y);
+      return {
+        minX: Math.min(...xs),
+        maxX: Math.max(...xs),
+        minY: Math.min(...ys),
+        maxY: Math.max(...ys),
+      };
+    }
+    return {
+      minX: bounds.minX + 0.3,
+      maxX: bounds.maxX - 0.3,
+      minY: bounds.minY + 0.3,
+      maxY: bounds.maxY - 0.3,
+    };
+  }, [project.rooms, bounds]);
   const span = Math.max(
     bounds.width,
     bounds.height,
@@ -547,6 +579,7 @@ export const Viewer3D: React.FC = () => {
           centerX={bounds.centerX}
           centerY={bounds.centerY}
           span={span}
+          interiorBounds={interiorBounds}
           preset={cameraPreset}
           trigger={cameraTrigger}
           walkMode={walkMode}

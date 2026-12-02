@@ -9,6 +9,7 @@ interface CameraRigProps {
   centerX: number;
   centerY: number;
   span: number;
+  interiorBounds?: { minX: number; maxX: number; minY: number; maxY: number };
   preset: CameraPreset;
   trigger: number;
   walkMode: boolean;
@@ -24,6 +25,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   centerX,
   centerY,
   span,
+  interiorBounds,
   preset,
   trigger,
   walkMode,
@@ -62,10 +64,28 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       case 'front':
         pos = new THREE.Vector3(centerX, dist * 0.24, centerY + dist * 1.24);
         break;
-      case 'interior':
-        pos = new THREE.Vector3(centerX - span * 0.28, 2.2, centerY + span * 0.3);
-        target.set(centerX + span * 0.06, 1.05, centerY - span * 0.06);
+      case 'interior': {
+        if (interiorBounds) {
+          const rW = Math.max(2.4, interiorBounds.maxX - interiorBounds.minX);
+          const rD = Math.max(2.4, interiorBounds.maxY - interiorBounds.minY);
+          const insetX = Math.min(0.65, rW * 0.18);
+          const insetZ = Math.min(0.65, rD * 0.18);
+          pos = new THREE.Vector3(
+            interiorBounds.minX + insetX,
+            1.68,
+            interiorBounds.maxY - insetZ,
+          );
+          target.set(
+            interiorBounds.minX + rW * 0.56,
+            0.92,
+            interiorBounds.minY + rD * 0.34,
+          );
+        } else {
+          pos = new THREE.Vector3(centerX - 1.2, 1.68, centerY + 1.4);
+          target.set(centerX + 0.6, 0.92, centerY - 0.8);
+        }
         break;
+      }
     }
 
     camera.position.copy(pos);
@@ -78,7 +98,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
     syncControls();
     const rafId = requestAnimationFrame(syncControls);
     return () => cancelAnimationFrame(rafId);
-  }, [preset, trigger, walkMode, flyThrough, centerX, centerY, span, camera]);
+  }, [preset, trigger, walkMode, flyThrough, centerX, centerY, span, interiorBounds, camera]);
 
   // Initialize walk mode eye-level camera
   useEffect(() => {
