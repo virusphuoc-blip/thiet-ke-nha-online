@@ -63,17 +63,21 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         pos = new THREE.Vector3(centerX, dist * 0.24, centerY + dist * 1.24);
         break;
       case 'interior':
-        pos = new THREE.Vector3(centerX - span * 0.24, 1.68, centerY + span * 0.26);
-        target.set(centerX + span * 0.16, 1.1, centerY - span * 0.16);
+        pos = new THREE.Vector3(centerX - span * 0.28, 2.2, centerY + span * 0.3);
+        target.set(centerX + span * 0.06, 1.05, centerY - span * 0.06);
         break;
     }
 
     camera.position.copy(pos);
     camera.lookAt(target);
-    if (controlsRef.current) {
+    const syncControls = () => {
+      if (!controlsRef.current) return;
       controlsRef.current.target.copy(target);
       controlsRef.current.update();
-    }
+    };
+    syncControls();
+    const rafId = requestAnimationFrame(syncControls);
+    return () => cancelAnimationFrame(rafId);
   }, [preset, trigger, walkMode, flyThrough, centerX, centerY, span, camera]);
 
   // Initialize walk mode eye-level camera
@@ -183,15 +187,22 @@ export const CameraRig: React.FC<CameraRigProps> = ({
 
   if (walkMode || flyThrough) return null;
 
+  const isInterior = preset === 'interior';
+
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
       enableDamping
+      enableZoom
+      enableRotate
+      enablePan
       dampingFactor={0.08}
-      minDistance={2.2}
+      zoomSpeed={isInterior ? 1.35 : 1.0}
+      rotateSpeed={isInterior ? 0.95 : 0.85}
+      minDistance={isInterior ? 0.35 : 2.2}
       maxDistance={65}
-      maxPolarAngle={Math.PI / 2 - 0.03}
+      maxPolarAngle={isInterior ? Math.PI * 0.72 : Math.PI / 2 - 0.03}
     />
   );
 };
