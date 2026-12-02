@@ -593,23 +593,34 @@ export const Viewer3D: React.FC = () => {
         <span className="hidden items-center gap-1 px-1.5 text-[11px] font-semibold text-slate-500 sm:flex">
           <Camera className="h-3.5 w-3.5" /> Góc nhìn
         </span>
-        {CAMERA_PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => {
-              setFlyThrough(false);
-              triggerCameraPreset(p.id);
-            }}
-            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-              !walkMode && !flyThrough && cameraPreset === p.id
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+        {CAMERA_PRESETS.map((p) => {
+          const isActive = !walkMode && !flyThrough && !recording && cameraPreset === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={isActive}
+              data-preset={p.id}
+              data-active={isActive ? 'true' : 'false'}
+              onClick={() => {
+                if (recording && recorderRef.current) {
+                  recorderRef.current.stop();
+                  setRecording(false);
+                }
+                setFlyThrough(false);
+                setWalkMode(false);
+                triggerCameraPreset(p.id);
+              }}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                isActive
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-transparent text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
 
         <div className="mx-0.5 h-4 w-px bg-slate-200" />
 
