@@ -58,25 +58,25 @@ const LIGHTING_CONFIG: Record<
     hdriFile: '/assets/hdri/day.hdr',
     bg: '#4b9be5',
     fog: '#c4def5',
-    ambient: 0.05,
+    ambient: 0.26,
     sunColor: '#fff6e3',
-    sunIntensity: 4.5,
+    sunIntensity: 3.85,
     sunPos: [26, 13, 6],
-    hemiSky: '#a8d5ff',
-    hemiGround: '#7c7262',
-    envIntensity: 0.42,
+    hemiSky: '#c2e2ff',
+    hemiGround: '#9c9282',
+    envIntensity: 0.6,
   },
   sunset: {
     hdriFile: '/assets/hdri/sunset.hdr',
     bg: '#e59a6e',
     fog: '#dfb292',
-    ambient: 0.14,
+    ambient: 0.24,
     sunColor: '#ff9647',
     sunIntensity: 2.8,
     sunPos: [28, 8, 14],
     hemiSky: '#f8be8c',
-    hemiGround: '#6e5848',
-    envIntensity: 0.6,
+    hemiGround: '#7e6858',
+    envIntensity: 0.65,
   },
   evening: {
     hdriFile: '/assets/hdri/night.hdr',
@@ -405,9 +405,15 @@ export const Viewer3D: React.FC = () => {
           />
         </Suspense>
 
-        {/* Physical Sun & Sky Lighting with Crisp Outdoor Architectural Shadows */}
+        {/* Physical Sun & Sky Lighting with Crisp Outdoor Shadows + Balanced Fill */}
         <ambientLight intensity={light.ambient} />
-        <hemisphereLight args={[light.hemiSky, light.hemiGround, lightingMood === 'day' ? 0.2 : 0.35]} />
+        <hemisphereLight
+          args={[
+            light.hemiSky,
+            light.hemiGround,
+            lightingMood === 'day' ? 0.55 : lightingMood === 'sunset' ? 0.48 : 0.35,
+          ]}
+        />
         <SunLight
           centerX={bounds.centerX}
           centerY={bounds.centerY}
@@ -416,23 +422,60 @@ export const Viewer3D: React.FC = () => {
           color={light.sunColor}
           castShadow={shadowsEnabled}
         />
+        {/* Opposite-side sky-bounce fill light (no shadow) so shaded exterior walls stay readable, never pitch black */}
+        <directionalLight
+          position={[bounds.centerX - 24, 16, bounds.centerY - 14]}
+          intensity={lightingMood === 'day' ? 0.8 : lightingMood === 'sunset' ? 0.48 : 0.22}
+          color={lightingMood === 'sunset' ? '#ffd5b8' : '#d8ecff'}
+        />
 
-        {/* Warm interior ceiling lights in Evening mode so rooms & windows glow realistically */}
-        {lightingMood === 'evening' && (
+        {/* Balanced interior ceiling bounce lights so rooms & shaded furniture read clearly in Day, Sunset & Evening */}
+        {lightingMood === 'evening' ? (
           <>
             <pointLight
               position={[bounds.centerX, 2.55, bounds.centerY]}
               color="#ffd28a"
-              intensity={4.5}
-              distance={14}
-              decay={2}
+              intensity={4.8}
+              distance={15}
+              decay={1.8}
             />
             <pointLight
               position={[bounds.centerX - bounds.width * 0.28, 2.45, bounds.centerY + bounds.height * 0.22]}
               color="#ffc978"
+              intensity={3.5}
+              distance={12}
+              decay={1.8}
+            />
+            <pointLight
+              position={[bounds.centerX + bounds.width * 0.25, 2.45, bounds.centerY - bounds.height * 0.22]}
+              color="#ffd28a"
               intensity={3.2}
-              distance={10}
-              decay={2}
+              distance={12}
+              decay={1.8}
+            />
+          </>
+        ) : (
+          <>
+            <pointLight
+              position={[bounds.centerX, 2.65, bounds.centerY]}
+              color="#fff8ee"
+              intensity={2.4}
+              distance={16}
+              decay={1.5}
+            />
+            <pointLight
+              position={[bounds.centerX - bounds.width * 0.26, 2.55, bounds.centerY + bounds.height * 0.24]}
+              color="#fff9f0"
+              intensity={1.9}
+              distance={13}
+              decay={1.5}
+            />
+            <pointLight
+              position={[bounds.centerX + bounds.width * 0.26, 2.55, bounds.centerY - bounds.height * 0.24]}
+              color="#f5f9ff"
+              intensity={1.9}
+              distance={13}
+              decay={1.5}
             />
           </>
         )}
