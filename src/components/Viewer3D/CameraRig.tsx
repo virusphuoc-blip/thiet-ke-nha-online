@@ -66,23 +66,22 @@ export const CameraRig: React.FC<CameraRigProps> = ({
         break;
       case 'interior': {
         if (interiorBounds) {
-          const rW = Math.max(2.4, interiorBounds.maxX - interiorBounds.minX);
           const rD = Math.max(2.4, interiorBounds.maxY - interiorBounds.minY);
           const roomCX = (interiorBounds.minX + interiorBounds.maxX) / 2;
           const roomCY = (interiorBounds.minY + interiorBounds.maxY) / 2;
           pos = new THREE.Vector3(
-            roomCX - rW * 0.08,
+            roomCX,
             1.62,
-            Math.min(interiorBounds.maxY - 0.55, roomCY + rD * 0.28),
+            Math.min(interiorBounds.maxY - 0.55, roomCY + rD * 0.24),
           );
           target.set(
-            roomCX + rW * 0.04,
+            roomCX,
             1.0,
-            Math.max(interiorBounds.minY + 0.6, roomCY - rD * 0.14),
+            Math.max(interiorBounds.minY + 0.6, roomCY - rD * 0.08),
           );
         } else {
-          pos = new THREE.Vector3(centerX - 0.5, 1.62, centerY + 1.4);
-          target.set(centerX + 0.2, 1.0, centerY - 0.7);
+          pos = new THREE.Vector3(centerX, 1.62, centerY + 1.35);
+          target.set(centerX, 1.0, centerY - 0.45);
         }
         break;
       }
@@ -232,10 +231,10 @@ export const CameraRig: React.FC<CameraRigProps> = ({
   const isInterior = preset === 'interior';
   const roomW = interiorBounds ? Math.max(2.4, interiorBounds.maxX - interiorBounds.minX) : 4.6;
   const roomD = interiorBounds ? Math.max(2.4, interiorBounds.maxY - interiorBounds.minY) : 5.5;
-  const interiorMaxDist = Math.max(2.4, Math.min(roomD * 0.62, 3.6));
+  const interiorMaxDist = Math.max(2.2, Math.min(roomD * 0.55, 3.2));
   const interiorAzimuthLimit = Math.min(
-    0.58,
-    Math.asin(Math.min(0.82, Math.max(0.6, roomW * 0.5 - 0.48) / Math.max(1.8, interiorMaxDist * 0.85))),
+    0.72,
+    Math.asin(Math.min(0.88, Math.max(0.75, roomW * 0.5 - 0.48) / Math.max(1.5, interiorMaxDist * 0.72))),
   );
 
   return (
@@ -248,7 +247,7 @@ export const CameraRig: React.FC<CameraRigProps> = ({
       enablePan={!isInterior}
       dampingFactor={0.08}
       zoomSpeed={isInterior ? 0.9 : 1.0}
-      rotateSpeed={isInterior ? 0.28 : 0.85}
+      rotateSpeed={isInterior ? 0.22 : 0.85}
       minDistance={isInterior ? 0.9 : 2.2}
       maxDistance={isInterior ? interiorMaxDist : 65}
       minAzimuthAngle={isInterior ? -interiorAzimuthLimit : -Infinity}
